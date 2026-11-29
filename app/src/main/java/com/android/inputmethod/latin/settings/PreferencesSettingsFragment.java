@@ -68,6 +68,12 @@ public final class PreferencesSettingsFragment extends SubScreenFragment {
             removePreference(Settings.PREF_POPUP_ON);
         }
 
+        // IVOL: these options are forced off in SettingsValues (no key sound, no separate
+        // voice key, no double-space period) - hide them so the menu shows only what works.
+        removePreference(Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD);
+        removePreference(Settings.PREF_SOUND_ON);
+        removePreference(Settings.PREF_VOICE_INPUT_KEY);
+
         refreshEnablingsOfKeypressSoundAndVibrationSettings();
     }
 

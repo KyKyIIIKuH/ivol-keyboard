@@ -90,6 +90,13 @@ public final class CorrectionSettingsFragment extends SubScreenFragment
 
         mUseContactsPreference = (SwitchPreference) findPreference(Settings.PREF_KEY_USE_CONTACTS_DICT);
         turnOffUseContactsIfNoPermission();
+
+        // IVOL: dictionaries are downloaded in our settings («Языки»); personalized dictionary is
+        // always on and the contacts dictionary always off (SettingsValues) - hide dead options.
+        removePreference(Settings.PREF_CONFIGURE_DICTIONARIES_KEY);
+        removePreference(Settings.PREF_KEY_USE_PERSONALIZED_DICTS);
+        removePreference(Settings.PREF_KEY_USE_CONTACTS_DICT);
+        mUseContactsPreference = null;
     }
 
     private void overwriteUserDictionaryPreference(final Preference userDictionaryPreference) {
@@ -144,6 +151,7 @@ public final class CorrectionSettingsFragment extends SubScreenFragment
     }
 
     private void turnOffUseContactsIfNoPermission() {
+        if (mUseContactsPreference == null) return;
         if (!PermissionsUtil.checkAllPermissionsGranted(
                 getActivity(), Manifest.permission.READ_CONTACTS)) {
             mUseContactsPreference.setChecked(false);

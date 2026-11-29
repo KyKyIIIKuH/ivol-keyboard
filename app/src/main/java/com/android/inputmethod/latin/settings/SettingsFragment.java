@@ -55,6 +55,16 @@ public final class SettingsFragment extends InputMethodSettingsFragment {
             final Preference accountsPreference = findPreference(Settings.SCREEN_ACCOUNTS);
             preferenceScreen.removePreference(accountsPreference);
         }
+        // IVOL: languages are switched on in our settings («Языки»), the system subtype screen
+        // does not affect them - remove its entry.
+        for (int i = preferenceScreen.getPreferenceCount() - 1; i >= 0; i--) {
+            final Preference p = preferenceScreen.getPreference(i);
+            final Intent in = p.getIntent();
+            if (in != null && android.provider.Settings.ACTION_INPUT_METHOD_SUBTYPE_SETTINGS
+                    .equals(in.getAction())) {
+                preferenceScreen.removePreference(p);
+            }
+        }
     }
 
     @Override

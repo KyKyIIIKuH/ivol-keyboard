@@ -88,6 +88,10 @@ public final class AdvancedSettingsFragment extends SubScreenFragment {
                     Settings.readKeyPreviewPopupEnabled(prefs, res));
         }
 
+        // IVOL: vibration strength lives in our settings (IvolPrefs), key sound is removed.
+        removePreference(Settings.PREF_VIBRATION_DURATION_SETTINGS);
+        removePreference(Settings.PREF_KEYPRESS_SOUND_VOLUME);
+
         setupKeypressVibrationDurationSettings();
         setupKeypressSoundVolumeSettings();
         setupKeyLongpressTimeoutSettings();
