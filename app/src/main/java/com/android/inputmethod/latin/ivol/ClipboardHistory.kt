@@ -22,7 +22,12 @@ object ClipboardHistory {
     @JvmStatic var ime: com.android.inputmethod.latin.LatinIME? = null
         private set
 
+    // Text the user deleted from the history while it is still in the system clipboard:
+    // list() must not bring it back. Reset by a real new copy.
+    private var dismissed: String? = null
+
     private val listener = ClipboardManager.OnPrimaryClipChangedListener {
+        dismissed = null
         captureCurrent()
         checkFresh()
     }
@@ -147,21 +152,26 @@ object ClipboardHistory {
     }
 
     @JvmStatic fun remove(text: String) {
+        if (currentClipText() == text) dismissed = text
         if (items.remove(text)) save()
     }
 
     @JvmStatic fun clear() {
+        dismissed = currentClipText()
         items.clear()
         save()
     }
 
+    private fun currentClipText(): String? = try {
+        cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
+            ?.coerceToText(appCtx)?.toString()?.take(MAX_LEN)
+    } catch (e: Throwable) {
+        Log.w(TAG, "clipboard read failed", e); null
+    }
+
     private fun captureCurrent() {
-        val text = try {
-            cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
-                ?.coerceToText(appCtx)?.toString()
-        } catch (e: Throwable) {
-            Log.w(TAG, "clipboard read failed", e); null
-        }
+        val text = currentClipText()
+        if (text != null && text == dismissed) return
         add(text)
     }
 
