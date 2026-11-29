@@ -809,8 +809,62 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         }
     }
 
+    // IVOL: swipe on the space bar = switch language (left = previous, right = next).
+    private int mIvolSpacePointerId = -1;
+    private float mIvolSpaceDownX;
+    private boolean mIvolSpaceSwiped;
+
+    /** Returns true if the event belongs to a finished space swipe and must be swallowed. */
+    private boolean handleIvolSpaceSwipe(final MotionEvent event) {
+        final int action = event.getActionMasked();
+        final int index = event.getActionIndex();
+        final int id = event.getPointerId(index);
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            if (mIvolSpacePointerId < 0 && mSpaceKey != null && !isShowingMoreKeysPanel()
+                    && isOnIvolSpace((int)event.getX(index), (int)event.getY(index))) {
+                mIvolSpacePointerId = id;
+                mIvolSpaceDownX = event.getX(index);
+                mIvolSpaceSwiped = false;
+            }
+            return false;
+        }
+        if (mIvolSpacePointerId < 0) {
+            return false;
+        }
+        final int pi = event.findPointerIndex(mIvolSpacePointerId);
+        if (action == MotionEvent.ACTION_MOVE) {
+            if (pi < 0) return false;
+            if (mIvolSpaceSwiped) return true;
+            final float dx = event.getX(pi) - mIvolSpaceDownX;
+            final float threshold = Math.max(mSpaceKey.getWidth() / 5f,
+                    32 * getResources().getDisplayMetrics().density);
+            if (Math.abs(dx) >= threshold) {
+                mIvolSpaceSwiped = true;
+                // Drop the pressed space so nothing is typed on finger-up.
+                cancelAllOngoingEvents();
+                performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                final com.android.inputmethod.latin.LatinIME ime =
+                        com.android.inputmethod.latin.ivol.ClipboardHistory.getIme();
+                if (ime != null) ime.ivolSwitchSubtype(dx > 0 ? 1 : -1);
+                return true;
+            }
+            return false;
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                || (action == MotionEvent.ACTION_POINTER_UP && id == mIvolSpacePointerId)) {
+            final boolean swallow = mIvolSpaceSwiped;
+            mIvolSpacePointerId = -1;
+            mIvolSpaceSwiped = false;
+            return swallow;
+        }
+        return mIvolSpaceSwiped && id == mIvolSpacePointerId;
+    }
+
     public boolean processMotionEvent(final MotionEvent event) {
         if (handleIvolVoiceTouch(event)) {
+            return true;
+        }
+        if (handleIvolSpaceSwipe(event)) {
             return true;
         }
         final int index = event.getActionIndex();
