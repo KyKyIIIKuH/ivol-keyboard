@@ -81,6 +81,11 @@ public class KeyPreviewView extends TextView {
         if (background == null) {
             return;
         }
+        // IVOL: our flat shape background has no intrinsic size (-1); AOSP code then computed
+        // a negative max width -> negative text scale -> zero-width, invisible preview.
+        if (background.getIntrinsicWidth() <= 0) {
+            return;
+        }
         background.getPadding(mBackgroundPadding);
         final int maxWidth = background.getIntrinsicWidth() - mBackgroundPadding.left
                 - mBackgroundPadding.right;

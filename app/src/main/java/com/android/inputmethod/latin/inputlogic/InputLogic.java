@@ -954,7 +954,19 @@ public final class InputLogic {
                 sendKeyCodePoint(settingsValues, codePoint);
             }
         } else {
-            if ((SpaceState.PHANTOM == inputTransaction.mSpaceState
+            // IVOL: after . , ! ? : ; typed right after a letter, arm a phantom space so the
+            // next word gets a space automatically ("дела." + "все" -> "дела. все").
+            // Skipped after digits ("3.14", "10:30"); phantom space is inserted only when the next
+            // letter is typed, so "дела." + Enter stays without a trailing space.
+            final int ivolBefore = mConnection.getCodePointBeforeCursor();
+            final boolean ivolAutoSpace = (codePoint == '.' || codePoint == ','
+                    || codePoint == '!' || codePoint == '?' || codePoint == ':'
+                    || codePoint == ';')
+                    && ivolBefore > 0 && Character.isLetter(ivolBefore)
+                    // e-mail / path-like text before the cursor -> no space (URLs are also
+                    // rejected later by insertAutomaticSpaceIfOptionsAndTextAllow).
+                    && !ivolLooksLikeAddress();
+            if (ivolAutoSpace || (SpaceState.PHANTOM == inputTransaction.mSpaceState
                     && settingsValues.isUsuallyFollowedBySpace(codePoint))
                     || (Constants.CODE_DOUBLE_QUOTE == codePoint
                             && isInsideDoubleQuoteOrAfterDigit)) {
@@ -2019,6 +2031,17 @@ public final class InputLogic {
      *
      * @param settingsValues the current values of the settings.
      */
+    private boolean ivolLooksLikeAddress() {
+        final CharSequence before = mConnection.getTextBeforeCursor(64, 0);
+        if (before == null) return false;
+        for (int i = before.length() - 1; i >= 0; i--) {
+            final char c = before.charAt(i);
+            if (Character.isWhitespace(c)) break;
+            if (c == '@' || c == '/' || c == '\\') return true;
+        }
+        return false;
+    }
+
     private void insertAutomaticSpaceIfOptionsAndTextAllow(final SettingsValues settingsValues) {
         if (settingsValues.shouldInsertSpacesAutomatically()
                 && settingsValues.mSpacingAndPunctuations.mCurrentLanguageHasSpaces
