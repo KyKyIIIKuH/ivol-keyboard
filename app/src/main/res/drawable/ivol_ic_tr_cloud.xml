@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- IVOL: translation by a language model over the internet (cloud + spark). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M7,19h10.5a4,4 0,0 0,0.6 -7.95a6,6 0,0 0,-11.6 1.1a3.45,3.45 0,0 0,0.5 6.85z" android:fillColor="#00000000" android:strokeColor="@color/ivol_t_accent" android:strokeWidth="1.6" android:strokeLineJoin="round" />
+    <path android:pathData="M12,10.2 L12.8,12.7 L15.3,13.5 L12.8,14.3 L12,16.8 L11.2,14.3 L8.7,13.5 L11.2,12.7 Z" android:fillColor="@color/ivol_t_accent" />
+</vector>

@@ -181,6 +181,23 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
             }
         });
         refreshClipButton();
+        // IVOL: long press on translate pops up LOCAL (on-device) / LLM (internet model);
+        // slide onto one and lift. Plain tap keeps the on-device translation.
+        com.android.inputmethod.latin.ivol.IvolTranslatePopup.attach(
+                findViewById(R.id.ivol_tb_translate),
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        onClick(findViewById(R.id.ivol_tb_translate));
+                    }
+                },
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        com.android.inputmethod.latin.ivol.ClipboardPanelView.hideCurrent();
+                        runAiAction(com.android.inputmethod.latin.ivol.IvolAiPrefs.ACTION_TRANSLATE);
+                    }
+                });
         // IVOL: update icon on the right of the bar appears when GitHub has a newer release.
         mUpdateButton = findViewById(R.id.ivol_tb_update);
         com.android.inputmethod.latin.ivol.IvolUpdater.setOnAvailableChanged(new Runnable() {

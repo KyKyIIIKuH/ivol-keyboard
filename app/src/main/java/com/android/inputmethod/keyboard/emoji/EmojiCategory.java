@@ -180,11 +180,13 @@ final class EmojiCategory {
                 addShownCategoryId(EmojiCategory.ID_EIGHT_SMILEY_PEOPLE);
                 addShownCategoryId(EmojiCategory.ID_EIGHT_ANIMALS_NATURE);
                 addShownCategoryId(EmojiCategory.ID_EIGHT_FOOD_DRINK);
-                addShownCategoryId(EmojiCategory.ID_EIGHT_TRAVEL_PLACES);
+                // IVOL: Telegram order (activity before travel); lists from Unicode emoji-test.txt
+                // (tools/gen-emoji.py), missing glyphs are filtered in KeyboardBuilder.
                 addShownCategoryId(EmojiCategory.ID_EIGHT_ACTIVITY);
+                addShownCategoryId(EmojiCategory.ID_EIGHT_TRAVEL_PLACES);
                 addShownCategoryId(EmojiCategory.ID_EIGHT_OBJECTS);
                 addShownCategoryId(EmojiCategory.ID_EIGHT_SYMBOLS);
-                addShownCategoryId(EmojiCategory.ID_FLAGS); // Exclude combinations without glyphs.
+                addShownCategoryId(EmojiCategory.ID_EIGHT_FLAGS);
             } else {
                 defaultCategoryId = EmojiCategory.ID_PEOPLE;
                 addShownCategoryId(EmojiCategory.ID_PEOPLE);

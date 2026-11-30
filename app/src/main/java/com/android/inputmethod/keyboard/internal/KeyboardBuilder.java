@@ -451,6 +451,10 @@ public class KeyboardBuilder<KP extends KeyboardParams> {
                 if (Build.VERSION.SDK_INT < supportedMinSdkVersion) {
                     continue;
                 }
+                // IVOL: emoji lists follow the latest Unicode; hide those the phone can't draw.
+                if (codesArrayId != 0 && !ivolHasGlyph(label)) {
+                    continue;
+                }
                 final int labelFlags = row.getDefaultKeyLabelFlags();
                 // TODO: Should be able to assign default keyActionFlags as well.
                 final int backgroundType = row.getDefaultBackgroundType();
@@ -468,6 +472,27 @@ public class KeyboardBuilder<KP extends KeyboardParams> {
         }
 
         XmlParseUtils.checkEndTag(TAG_GRID_ROWS, parser);
+    }
+
+    private static final java.util.HashMap<String, Boolean> sIvolGlyphCache =
+            new java.util.HashMap<>();
+    private static android.graphics.Paint sIvolGlyphPaint;
+
+    private static boolean ivolHasGlyph(final String label) {
+        if (label == null || label.isEmpty()) return false;
+        synchronized (sIvolGlyphCache) {
+            final Boolean cached = sIvolGlyphCache.get(label);
+            if (cached != null) return cached;
+            if (sIvolGlyphPaint == null) sIvolGlyphPaint = new android.graphics.Paint();
+            boolean has;
+            try {
+                has = sIvolGlyphPaint.hasGlyph(label);
+            } catch (Throwable e) {
+                has = true;
+            }
+            sIvolGlyphCache.put(label, has);
+            return has;
+        }
     }
 
     private void parseKey(final XmlPullParser parser, final KeyboardRow row, final boolean skip)
