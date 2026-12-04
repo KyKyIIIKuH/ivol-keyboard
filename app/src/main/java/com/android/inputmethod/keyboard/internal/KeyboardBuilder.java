@@ -269,8 +269,14 @@ public class KeyboardBuilder<KP extends KeyboardParams> {
             // paddings.
             params.mVerticalGap = (int)keyboardAttr.getFraction(
                     R.styleable.Keyboard_verticalGap, height, height, 0);
-            final int baseHeight = params.mOccupiedHeight - params.mTopPadding
+            int baseHeight = params.mOccupiedHeight - params.mTopPadding
                     - params.mBottomPadding + params.mVerticalGap;
+            // IVOL: with the number row the letter rows shrink so the whole keyboard keeps the
+            // same height as the symbols/emoji keyboards. Otherwise switching ?123 resizes the
+            // IME window, the app relayouts (video players etc.) and the keyboard "jumps".
+            if (ivolNumberRowApplies()) {
+                baseHeight = (int)(baseHeight / (1f + IVOL_NUMBER_ROW_SCALE / DEFAULT_KEYBOARD_ROWS));
+            }
             params.mBaseHeight = baseHeight;
             params.mDefaultRowHeight = (int)ResourceUtils.getDimensionOrFraction(keyboardAttr,
                     R.styleable.Keyboard_rowHeight, baseHeight, baseHeight / DEFAULT_KEYBOARD_ROWS);
@@ -861,13 +867,19 @@ public class KeyboardBuilder<KP extends KeyboardParams> {
 
     /**
      * IVOL: optional permanent number row (1..0) above the letters. Only on the main alphabet
-     * keyboards (not on popups / suggestion panels); the keyboard grows by one shorter row.
+     * keyboards (not on popups / suggestion panels); total height stays unchanged.
      */
+    private static final float IVOL_NUMBER_ROW_SCALE = 0.8f;
+
+    private boolean ivolNumberRowApplies() {
+        return getClass() == KeyboardBuilder.class
+                && com.android.inputmethod.latin.ivol.IvolPrefs.getNumberRow()
+                && mParams.mId.isAlphabetKeyboard();
+    }
+
     private void ivolAddNumberRow() {
-        if (getClass() != KeyboardBuilder.class) return;
-        if (!com.android.inputmethod.latin.ivol.IvolPrefs.getNumberRow()) return;
-        if (!mParams.mId.isAlphabetKeyboard()) return;
-        final int rowHeight = (int)(mParams.mDefaultRowHeight * 0.8f);
+        if (!ivolNumberRowApplies()) return;
+        final int rowHeight = (int)(mParams.mDefaultRowHeight * IVOL_NUMBER_ROW_SCALE);
         final float keyWidth = (float)mParams.mBaseWidth / 10;
         float x = mParams.mLeftPadding;
         Key last = null;
