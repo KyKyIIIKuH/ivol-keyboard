@@ -21,7 +21,7 @@ import androidx.core.content.ContextCompat
 import com.android.inputmethod.latin.R
 
 /**
- * IVOL: long press on the translate button pops up two choices under it:
+ * IVOL: long press on the translate button pops up two choices above it:
  * LOCAL (on-device ML Kit) and LLM (model over the internet).
  * Slide the finger onto a choice and lift it -> that one runs. Lifting elsewhere keeps the
  * popup open, then a tap picks a choice; a tap outside closes it.
@@ -65,19 +65,25 @@ class IvolTranslatePopup private constructor(
         addCell(row, R.drawable.ivol_ic_tr_cloud, "LLM")
         row.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         val w = row.measuredWidth
+        val h = row.measuredHeight
         val loc = IntArray(2)
         anchor.getLocationOnScreen(loc)
+        val winLoc = IntArray(2)
+        anchor.getLocationInWindow(winLoc)
         val screenW = anchor.resources.displayMetrics.widthPixels
-        var x = loc[0] + (anchor.width - w) / 2
+        var x = winLoc[0] + (anchor.width - w) / 2
         x = x.coerceIn(dp(4f), maxOf(dp(4f), screenW - w - dp(4f)))
+        val aboveScreenY = loc[1] - h - dp(6f)
+        val y = if (aboveScreenY >= dp(4f)) winLoc[1] - h - dp(6f) else winLoc[1] + anchor.height + dp(2f)
         val pw = PopupWindow(row, ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT, false)
+        pw.isClippingEnabled = false
         pw.isTouchable = true
         pw.isOutsideTouchable = true
         pw.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         pw.setOnDismissListener { if (popup === pw) { popup = null; tracking = false } }
         try {
-            pw.showAsDropDown(anchor, x - loc[0], dp(2f))
+            pw.showAtLocation(anchor, Gravity.NO_GRAVITY, x, y)
         } catch (e: Throwable) {
             return
         }

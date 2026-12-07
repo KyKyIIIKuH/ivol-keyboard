@@ -36,6 +36,9 @@ public final class DrawingPreviewPlacerView extends RelativeLayout {
     public DrawingPreviewPlacerView(final Context context, final AttributeSet attrs) {
         super(context, attrs);
         setWillNotDraw(false);
+        // IVOL: InputView has 8dp elevation in LXX theme; keep previews and long-press popups
+        // above InputView in Z so popups above the top row are never hidden behind the toolbar.
+        setElevation(12f * context.getResources().getDisplayMetrics().density);
     }
 
     public void setHardwareAcceleratedDrawingEnabled(final boolean enabled) {
