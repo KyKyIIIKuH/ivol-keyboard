@@ -68,9 +68,6 @@ object GigaAmVoice {
     const val ENGINE_FLUID = "fluid"
     const val MODEL_NAME_V4 = "sherpa-onnx-nemo-transducer-punct-giga-am-v4-ru-en-2026-11-28"
     private const val PREF_ENGINE = "voice_engine"
-    private const val PREF_MODE = "voice_mode"
-    const val MODE_HOLD = "hold"
-    const val MODE_TOGGLE = "toggle"
 
     @JvmField val ENGINES = listOf(
         Engine(
@@ -120,12 +117,16 @@ object GigaAmVoice {
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("ivol_voice", Context.MODE_PRIVATE)
     fun selected(ctx: Context): Engine = engine(prefs(ctx).getString(PREF_ENGINE, ENGINE_GIGAAM))
 
-    /** Mic key mode: hold-to-talk (default) or tap to start / tap again to finish. */
-    @JvmStatic fun isToggleMode(ctx: Context) = prefs(ctx).getString(PREF_MODE, MODE_HOLD) == MODE_TOGGLE
-    fun setMode(ctx: Context, mode: String) { prefs(ctx).edit().putString(PREF_MODE, mode).apply() }
-
-    /** Tap-to-talk session is recording: the keyboard locks all keys except mic / space (= finish). */
+    /** Tap-to-talk session is recording (finger released after a quick tap): locks all keys except mic / space (= finish). */
     @JvmStatic fun isToggleSession() = toggleSession && state == State.RECORDING
+
+    /** Switch the current recording session into hands-free tap-to-talk mode after a quick tap on the mic key. */
+    @JvmStatic fun enterToggleSession() {
+        if (state == State.RECORDING && !toggleSession) {
+            toggleSession = true
+            notifyChanged()
+        }
+    }
 
     /** Settings screen refresh callback (state / progress / install changes), main thread. */
     @JvmStatic var settingsListener: Runnable? = null
@@ -274,7 +275,7 @@ object GigaAmVoice {
             return
         }
         activeId = eng.id
-        toggleSession = isToggleMode(ctx)
+        toggleSession = false
         main.removeCallbacks(releaseRunnable)
         prepareInsertion()
         if (!startRecording(ctx)) return
@@ -624,7 +625,7 @@ object GigaAmVoice {
             main.post {
                 downloadingId = null
                 setState(State.IDLE)
-                toast(appCtx, if (ok) "${e.title} готова: зажмите микрофон на пробеле и говорите" else "Не удалось скачать модель ${e.title}")
+                toast(appCtx, if (ok) "${e.title} готова: нажмите или зажмите микрофон и говорите" else "Не удалось скачать модель ${e.title}")
             }
         }, "GigaAmDownload").start()
     }

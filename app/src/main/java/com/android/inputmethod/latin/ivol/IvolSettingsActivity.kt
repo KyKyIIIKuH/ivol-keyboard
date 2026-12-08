@@ -462,43 +462,10 @@ class IvolSettingsActivity : Activity() {
 
     private fun buildVoice(root: LinearLayout) {
         val body = section(root, "Голосовой ввод").body
-        val modeBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        modeBox.addView(TextView(this).apply {
-            text = "Кнопка микрофона"; setTextColor(cText); textSize = 16f; typeface = Typeface.DEFAULT_BOLD
-        })
-        val modes = listOf(
-            Triple(GigaAmVoice.MODE_HOLD, "Удерживать", "Зажал и говоришь, отпустил — текст готов"),
-            Triple(GigaAmVoice.MODE_TOGGLE, "Нажать и диктовать",
-                "Тап — запись пошла, можно диктовать долго. Ещё тап по микрофону или пробелу — " +
-                    "текст сохранён. Пока идёт запись, остальные клавиши не нажимаются; " +
-                    "длинная диктовка дублируется в историю буфера"),
-        )
-        val cur = if (GigaAmVoice.isToggleMode(this)) GigaAmVoice.MODE_TOGGLE else GigaAmVoice.MODE_HOLD
-        val radios = ArrayList<android.widget.RadioButton>()
-        for ((id, title, hint) in modes) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(4), 0, dp(4))
-            }
-            val radio = android.widget.RadioButton(this).apply {
-                isChecked = id == cur
-                buttonTintList = android.content.res.ColorStateList.valueOf(accent)
-            }
-            radios.add(radio)
-            radio.setOnClickListener {
-                GigaAmVoice.setMode(this@IvolSettingsActivity, id)
-                radios.forEach { r -> r.isChecked = r === radio }
-            }
-            row.addView(radio)
-            val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            texts.addView(TextView(this).apply { text = title; setTextColor(cText); textSize = 16f })
-            texts.addView(TextView(this).apply { text = hint; setTextColor(sub); textSize = 12f })
-            texts.setOnClickListener { radio.performClick() }
-            row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            modeBox.addView(row)
-        }
-        body.addView(cardOf(modeBox))
+        body.addView(note("Кнопка микрофона: зажми и говори — текст готов, когда отпустишь; " +
+            "или просто тапни и отпусти — запись пойдёт сама, а повторный тап по микрофону или пробелу " +
+            "завершит диктовку (пока идёт запись, остальные клавиши не нажимаются; длинная диктовка " +
+            "дублируется в историю буфера)."))
         body.addView(note("Модель распознаёт речь прямо на телефоне. Выбери, какой пользоваться; " +
             "ненужную можно удалить, чтобы не занимала место."))
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
