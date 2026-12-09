@@ -390,6 +390,12 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     public void setKeyboard(final Keyboard keyboard) {
         // Remove any pending messages, except dismissing preview and key repeat.
         mTimerHandler.cancelLongPressTimers();
+        if (mIvolSpaceVoiceStart != null) {
+            removeCallbacks(mIvolSpaceVoiceStart);
+        }
+        mIvolSpacePointerId = -1;
+        mIvolSpaceSwiped = false;
+        mIvolSpaceVoiceTriggered = false;
         super.setKeyboard(keyboard);
         mKeyDetector.setKeyboard(
                 keyboard, -getPaddingLeft(), -getPaddingTop() + getVerticalCorrection());
@@ -397,14 +403,10 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         mMoreKeysKeyboardCache.clear();
 
         mSpaceKey = keyboard.getKey(Constants.CODE_SPACE);
-        mIvolMicKey = keyboard.getKey(Constants.CODE_SHORTCUT);
         com.android.inputmethod.latin.ivol.GigaAmVoice.setOnChanged(() -> {
             ivolPushLevel();
             if (mSpaceKey != null) {
                 invalidateKey(mSpaceKey);
-            }
-            if (mIvolMicKey != null) {
-                invalidateKey(mIvolMicKey);
             }
         });
         final int keyHeight = keyboard.mMostCommonKeyHeight - keyboard.mVerticalGap;
@@ -720,40 +722,17 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         return processMotionEvent(event);
     }
 
-    // IVOL: separate mic key (CODE_SHORTCUT) right of the space bar; hold to talk.
-    private Key mIvolMicKey;
-    // IVOL: pointer id currently holding the mic key (-1 = none).
+    // IVOL: pointer id for the spacebar voice gesture (-1 = none).
     private int mIvolVoicePointerId = -1;
-
-    private boolean isInIvolMicZone(final int x, final int y) {
-        final Key mic = mIvolMicKey;
-        if (mic == null) {
-            return false;
-        }
-        final int kx = x - getPaddingLeft();
-        final int ky = y - getPaddingTop();
-        return kx >= mic.getX() && kx <= mic.getX() + mic.getWidth()
-                && ky >= mic.getY() && ky <= mic.getY() + mic.getHeight();
-    }
-
-    // IVOL: finger-down timestamp on the mic key to distinguish a quick tap from press-and-hold.
-    private static final long IVOL_VOICE_TAP_MAX_MS = 350L;
-    private long mIvolVoiceDownUptimeMs;
-    // IVOL: the voice finger finished a tap-to-talk session, so its finger-up must not stop twice.
-    private boolean mIvolVoiceStoppingToggle;
+    // IVOL: long press on space starts a hands-free recording session.
+    private static final long IVOL_SPACE_VOICE_LONG_PRESS_MS = 350L;
 
     private boolean isOnIvolSpace(final int x, final int y) {
         final Key key = mKeyDetector.detectHitKey(x, y);
         return key != null && key.getCode() == Constants.CODE_SPACE;
     }
 
-    /**
-     * IVOL: unified mic key (both tap-to-talk and hold-to-talk).
-     * - Press and release quickly (< 350 ms): switches into hands-free tap-to-talk recording;
-     *   all other keys lock until a tap on the mic or space bar finishes and keeps the text.
-     * - Press and hold (>= 350 ms): records while held; releasing stops and finishes recognition.
-     * Returns true if the event was consumed.
-     */
+    /** While dictating, the next spacebar press finishes recording and keeps the text. */
     private boolean handleIvolVoiceTouch(final MotionEvent event) {
         final int action = event.getActionMasked();
         final int index = event.getActionIndex();
@@ -762,71 +741,40 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
                 || action == MotionEvent.ACTION_POINTER_DOWN;
         final boolean up = action == MotionEvent.ACTION_UP
                 || action == MotionEvent.ACTION_POINTER_UP;
+        if (mIvolVoicePointerId >= 0
+                && ((up && id == mIvolVoicePointerId) || action == MotionEvent.ACTION_CANCEL)) {
+            mIvolVoicePointerId = -1;
+            return true;
+        }
         if (com.android.inputmethod.latin.ivol.GigaAmVoice.isToggleSession()) {
             if (down && mIvolVoicePointerId < 0) {
-                final int x = (int)event.getX(index);
-                final int y = (int)event.getY(index);
-                if (isInIvolMicZone(x, y) || isOnIvolSpace(x, y)) {
+                if (isOnIvolSpace((int)event.getX(index), (int)event.getY(index))) {
                     mIvolVoicePointerId = id;
-                    mIvolVoiceStoppingToggle = true;
                     performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
                     com.android.inputmethod.latin.ivol.GigaAmVoice.onRelease(getContext());
                 }
-            } else if ((up && id == mIvolVoicePointerId) || action == MotionEvent.ACTION_CANCEL) {
-                mIvolVoicePointerId = -1;
-                mIvolVoiceStoppingToggle = false;
             }
             return true; // locked while recording
         }
-        if (mIvolVoicePointerId < 0) {
-            if (down && !isShowingMoreKeysPanel()
-                    && isInIvolMicZone((int)event.getX(index), (int)event.getY(index))) {
-                mIvolVoicePointerId = id;
-                mIvolVoiceDownUptimeMs = event.getEventTime();
-                mIvolVoiceStoppingToggle = false;
-                performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
-                com.android.inputmethod.latin.ivol.GigaAmVoice.onPress(getContext());
-                return true;
-            }
-            return false;
-        }
-        switch (action) {
-        case MotionEvent.ACTION_MOVE:
-            // Only the voice finger is down: swallow. Otherwise let other fingers type.
-            return event.getPointerCount() == 1;
-        case MotionEvent.ACTION_UP:
-        case MotionEvent.ACTION_POINTER_UP:
-            if (id != mIvolVoicePointerId) {
-                return false;
-            }
-            mIvolVoicePointerId = -1;
-            if (mIvolVoiceStoppingToggle) {
-                mIvolVoiceStoppingToggle = false;
-                return true;
-            }
-            if (event.getEventTime() - mIvolVoiceDownUptimeMs < IVOL_VOICE_TAP_MAX_MS
-                    && isInIvolMicZone((int)event.getX(index), (int)event.getY(index))) {
-                com.android.inputmethod.latin.ivol.GigaAmVoice.enterToggleSession();
-            } else {
-                com.android.inputmethod.latin.ivol.GigaAmVoice.onRelease(getContext());
-            }
-            return true;
-        case MotionEvent.ACTION_CANCEL:
-            mIvolVoicePointerId = -1;
-            if (!mIvolVoiceStoppingToggle) {
-                com.android.inputmethod.latin.ivol.GigaAmVoice.onRelease(getContext());
-            }
-            mIvolVoiceStoppingToggle = false;
-            return true;
-        default:
-            return false;
-        }
+        return false;
     }
 
     // IVOL: swipe on the space bar = switch language (left = previous, right = next).
     private int mIvolSpacePointerId = -1;
     private float mIvolSpaceDownX;
     private boolean mIvolSpaceSwiped;
+    private boolean mIvolSpaceVoiceTriggered;
+    private final Runnable mIvolSpaceVoiceStart = () -> {
+        if (mIvolSpacePointerId < 0 || mIvolSpaceSwiped || mIvolSpaceVoiceTriggered) {
+            return;
+        }
+        mIvolSpaceVoiceTriggered = true;
+        // Consume the pending space key before starting the hands-free dictation session.
+        cancelAllOngoingEvents();
+        performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+        com.android.inputmethod.latin.ivol.GigaAmVoice.onPress(getContext());
+        com.android.inputmethod.latin.ivol.GigaAmVoice.enterToggleSession();
+    };
 
     /** Returns true if the event belongs to a finished space swipe and must be swallowed. */
     private boolean handleIvolSpaceSwipe(final MotionEvent event) {
@@ -834,11 +782,15 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         final int index = event.getActionIndex();
         final int id = event.getPointerId(index);
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
-            if (mIvolSpacePointerId < 0 && mSpaceKey != null && !isShowingMoreKeysPanel()
+            if (action == MotionEvent.ACTION_DOWN && mIvolSpacePointerId < 0
+                    && mSpaceKey != null && !isShowingMoreKeysPanel()
                     && isOnIvolSpace((int)event.getX(index), (int)event.getY(index))) {
                 mIvolSpacePointerId = id;
                 mIvolSpaceDownX = event.getX(index);
                 mIvolSpaceSwiped = false;
+                mIvolSpaceVoiceTriggered = false;
+                removeCallbacks(mIvolSpaceVoiceStart);
+                postDelayed(mIvolSpaceVoiceStart, IVOL_SPACE_VOICE_LONG_PRESS_MS);
             }
             return false;
         }
@@ -854,6 +806,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
                     32 * getResources().getDisplayMetrics().density);
             if (Math.abs(dx) >= threshold) {
                 mIvolSpaceSwiped = true;
+                removeCallbacks(mIvolSpaceVoiceStart);
                 // Drop the pressed space so nothing is typed on finger-up.
                 cancelAllOngoingEvents();
                 performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
@@ -866,9 +819,11 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         }
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
                 || (action == MotionEvent.ACTION_POINTER_UP && id == mIvolSpacePointerId)) {
-            final boolean swallow = mIvolSpaceSwiped;
+            removeCallbacks(mIvolSpaceVoiceStart);
+            final boolean swallow = mIvolSpaceSwiped || mIvolSpaceVoiceTriggered;
             mIvolSpacePointerId = -1;
             mIvolSpaceSwiped = false;
+            mIvolSpaceVoiceTriggered = false;
             return swallow;
         }
         return mIvolSpaceSwiped && id == mIvolSpacePointerId;
@@ -978,13 +933,6 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
             params.mAnimAlpha = mAltCodeKeyWhileTypingAnimAlpha;
         }
         final int code = key.getCode();
-        if (code == Constants.CODE_SHORTCUT) {
-            if (com.android.inputmethod.latin.ivol.GigaAmVoice.isToggleSession()) {
-                drawIvolStopKey(key, canvas);
-                return;
-            }
-            drawIvolMicPulse(key, canvas);
-        }
         super.onDrawKeyTopVisuals(key, canvas, paint, params);
         if (code == Constants.CODE_SPACE) {
             // IVOL: Yandex style - language name is always shown on the space bar.
@@ -1045,24 +993,6 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         }
     }
 
-    /** Tap-to-talk: mic key = accent circle (breathing with the voice) + stop square. */
-    private void drawIvolStopKey(final Key key, final Canvas canvas) {
-        final float cx = key.getWidth() / 2f;
-        final float cy = key.getHeight() / 2f;
-        final float maxR = Math.min(key.getWidth(), key.getHeight()) / 2f - 2;
-        final float level = com.android.inputmethod.latin.ivol.GigaAmVoice.getLevel();
-        final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(getContext().getColor(R.color.ivol_t_accent));
-        p.setAlpha(80);
-        canvas.drawCircle(cx, cy, maxR * (0.8f + 0.2f * level), p);
-        p.setAlpha(255);
-        canvas.drawCircle(cx, cy, maxR * 0.72f, p);
-        p.setColor(getContext().getColor(R.color.ivol_t_on_accent));
-        final float half = maxR * 0.24f;
-        final float r = half * 0.3f;
-        canvas.drawRoundRect(cx - half, cy - half, cx + half, cy + half, r, r, p);
-    }
-
     /** Space bar while voice is busy: live waveform / running dots / download line. */
     private void drawIvolVoiceOnSpace(final Key key, final Canvas canvas) {
         final com.android.inputmethod.latin.ivol.GigaAmVoice.State st =
@@ -1107,24 +1037,6 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
                     com.android.inputmethod.latin.ivol.GigaAmVoice.getDownloadProgress() / 100f));
             canvas.drawRoundRect(x0, y0, x0 + lw * f, y0 + th, th / 2f, th / 2f, p);
         }
-    }
-
-    /** IVOL: pulsing circle on the mic key while recording; radius follows the voice level. */
-    private void drawIvolMicPulse(final Key key, final Canvas canvas) {
-        if (com.android.inputmethod.latin.ivol.GigaAmVoice.getState()
-                != com.android.inputmethod.latin.ivol.GigaAmVoice.State.RECORDING) {
-            return;
-        }
-        final float level = com.android.inputmethod.latin.ivol.GigaAmVoice.getLevel();
-        final float cx = key.getWidth() / 2f;
-        final float cy = key.getHeight() / 2f;
-        final float maxR = Math.min(key.getWidth(), key.getHeight()) / 2f - 2;
-        final float minR = maxR * 0.55f;
-        final float r = minR + (maxR - minR) * level;
-        final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(getContext().getColor(R.color.ivol_t_accent));
-        p.setAlpha(90);
-        canvas.drawCircle(cx, cy, r, p);
     }
 
     private void drawLanguageOnSpacebar(final Key key, final Canvas canvas, final Paint paint) {
