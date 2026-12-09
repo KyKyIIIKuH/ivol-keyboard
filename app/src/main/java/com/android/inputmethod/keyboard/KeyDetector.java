@@ -111,6 +111,8 @@ public class KeyDetector {
                 primaryKey = key;
             }
         }
-        return primaryKey;
+        // IVOL: dynamic hit targets - near a border the more likely next letter wins.
+        return com.android.inputmethod.latin.ivol.IvolTouchBias.pick(
+                mKeyboard, primaryKey, touchX, touchY);
     }
 }

@@ -609,6 +609,11 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
         com.android.inputmethod.latin.ivol.GigaAmVoice.attach(this);
         com.android.inputmethod.latin.ivol.ClipboardHistory.init(this);
         com.android.inputmethod.latin.ivol.IvolPrefs.init(this);
+        // IVOL: dynamic key hit targets need the last typed letters (cache only, no IPC).
+        com.android.inputmethod.latin.ivol.IvolTouchBias.init(this, () -> {
+            if (mSettings.getCurrent().mInputAttributes.mIsPasswordField) return null;
+            return mInputLogic.mConnection.ivolCachedTextBefore(2);
+        });
         // IVOL: live preview — rebuild the visible keyboard while settings sliders move.
         com.android.inputmethod.latin.ivol.IvolPrefs.setOnChange(() -> {
             mIvolLiveHandler.removeCallbacks(mIvolLiveRebuild);

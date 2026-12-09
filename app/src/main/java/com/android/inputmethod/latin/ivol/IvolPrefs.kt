@@ -18,6 +18,7 @@ object IvolPrefs {
     const val KEY_CORNER = "corner_dp"
     const val KEY_VIBRO = "vibro_strength"
     const val KEY_NUMBER_ROW = "number_row"
+    const val KEY_SMART_TOUCH = "smart_touch"
     const val VIBRO_DEFAULT = 30   // 1..100
     const val AOSP_VIBRATE = "vibrate_on"
 
@@ -35,6 +36,9 @@ object IvolPrefs {
         private set
     /** Permanent 1..0 row above the letters (off by default). */
     @JvmStatic var numberRow = false
+        private set
+    /** Dynamic key hit targets (IvolTouchBias), on by default. */
+    @JvmStatic var smartTouch = true
         private set
 
     /** Vibration length for the current strength: ~4 ms (barely) .. ~30 ms (strong). */
@@ -64,7 +68,7 @@ object IvolPrefs {
     private var listening: SharedPreferences? = null
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
         read(p)
-        if (key == KEY_VIBRO) return@OnSharedPreferenceChangeListener // no rebuild needed
+        if (key == KEY_VIBRO || key == KEY_SMART_TOUCH) return@OnSharedPreferenceChangeListener // no rebuild needed
         dirty = true
         onChange?.run()
     }
@@ -87,6 +91,7 @@ object IvolPrefs {
         cornerDp = p.getInt(KEY_CORNER, CORNER_DEFAULT).coerceIn(0, 16)
         vibroStrength = p.getInt(KEY_VIBRO, VIBRO_DEFAULT).coerceIn(1, 100)
         numberRow = p.getBoolean(KEY_NUMBER_ROW, false)
+        smartTouch = p.getBoolean(KEY_SMART_TOUCH, true)
     }
 
     @JvmStatic fun heightScale(): Float = heightPercent / 100f

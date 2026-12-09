@@ -259,6 +259,32 @@ class IvolSettingsActivity : Activity() {
             })
         }))
 
+        // Dynamic key hit targets: near a key border the more likely next letter wins.
+        look.addView(cardOf(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(LinearLayout(this@IvolSettingsActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(TextView(this@IvolSettingsActivity).apply {
+                    setText("Умное попадание по клавишам")
+                    setTextColor(cText)
+                    textSize = 16f
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(Switch(this@IvolSettingsActivity).apply {
+                    isChecked = p.getBoolean(IvolPrefs.KEY_SMART_TOUCH, true)
+                    setOnCheckedChangeListener { _, on ->
+                        p.edit().putBoolean(IvolPrefs.KEY_SMART_TOUCH, on).apply()
+                    }
+                })
+            })
+            addView(TextView(this@IvolSettingsActivity).apply {
+                setText("Если палец попал на границу двух букв, засчитывается та, что вероятнее по смыслу слова. Клавиши визуально не меняются, центр клавиши всегда срабатывает как есть.")
+                setTextColor(sub)
+                textSize = 13f
+                setPadding(0, dp(4), 0, 0)
+            })
+        }))
+
         // Vibration: AOSP preference, read by SettingsValues.
         val dprefs = PreferenceManager.getDefaultSharedPreferences(this)
         look.addView(cardOf(LinearLayout(this).apply {

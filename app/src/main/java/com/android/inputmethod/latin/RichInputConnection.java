@@ -399,6 +399,24 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         return Character.codePointBefore(mCommittedTextBeforeComposingText, length);
     }
 
+    /**
+     * IVOL: last characters before the cursor from the local cache only (never an IPC call),
+     * used on every touch by the dynamic key hit targets. Returns null if the cache is unknown.
+     */
+    public String ivolCachedTextBefore(final int n) {
+        if (INVALID_CURSOR_POSITION == mExpectedSelStart) return null;
+        final int committed = mCommittedTextBeforeComposingText.length();
+        final int composing = mComposingText.length();
+        if (committed + composing < n && committed + composing < mExpectedSelStart) return null;
+        final StringBuilder s = new StringBuilder(n);
+        if (composing < n) {
+            s.append(mCommittedTextBeforeComposingText,
+                    Math.max(0, committed - (n - composing)), committed);
+        }
+        s.append(mComposingText, Math.max(0, composing - n), composing);
+        return s.toString();
+    }
+
     public CharSequence getTextBeforeCursor(final int n, final int flags) {
         final int cachedLength =
                 mCommittedTextBeforeComposingText.length() + mComposingText.length();
