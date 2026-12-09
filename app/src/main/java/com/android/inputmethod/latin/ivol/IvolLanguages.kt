@@ -212,30 +212,86 @@ object IvolLanguages {
     /** Starts (or retries) the dictionary download for an enabled language. */
     @JvmStatic fun download(ctx: Context, locale: String) {
         val d = DICTS[locale] ?: return
-        if (progress.containsKey(locale)) return
         val app = ctx.applicationContext
-        progress[locale] = 0
-        errors.remove(locale)
+        startDownload(app, locale, d, dictTarget(app, d), null)
+    }
+
+    private fun startDownload(app: Context, key: String, d: Dict, target: File, after: (() -> Unit)?) {
+        if (progress.containsKey(key)) return
+        progress[key] = 0
+        errors.remove(key)
         notifyChanged()
         exec.execute {
             var err: String? = null
             try {
-                fetch(app, locale, d)
+                fetch(app, key, d, target)
             } catch (e: Throwable) {
-                Log.w(TAG, "download $locale failed", e)
+                Log.w(TAG, "download $key failed", e)
                 err = e.message ?: "ошибка загрузки"
             }
             main.post {
-                progress.remove(locale)
-                if (err != null) errors[locale] = err else errors.remove(locale)
+                progress.remove(key)
+                if (err != null) errors[key] = err else errors.remove(key)
                 if (err == null) reloadKeyboardDictionaries(app)
+                after?.invoke()
                 notifyChanged()
             }
         }
     }
 
-    private fun fetch(app: Context, locale: String, d: Dict) {
-        val target = dictTarget(app, d)
+    // ---------------- extended Russian dictionary (optional) ----------------
+    // Helium314/aosp-dictionaries main_ru__experimental (Leipzig corpora, CC BY 4.0):
+    // 1.54M words + bigrams instead of 220k in the built-in main_ru. Mirrored to [DICT_TAG].
+    // Saved as the cached "main:ru" word list, so BinaryDictionaryGetter uses it instead of
+    // the built-in resource while the file exists.
+
+    private const val RU_EXT_KEY = "ru_extended"
+    private const val KEY_RU_EXT = "ru_extended_on"
+    private val RU_EXT = Dict("main_ru_extended", 14537616L,
+        "806243bb3b799ef89c3aa1a147b5d12d2ec19271c6b3c0bbff7147af14c14c01")
+
+    private fun ruExtTarget(ctx: Context): File = File(DictionaryInfoUtils.getCacheFileName(
+        BinaryDictionaryGetter.MAIN_DICTIONARY_CATEGORY + BinaryDictionaryGetter.ID_CATEGORY_SEPARATOR + "ru",
+        "ru", ctx.applicationContext))
+
+    @JvmStatic fun ruExtendedSize(): Long = RU_EXT.size
+
+    /** The switch state the user chose (download may still be running or have failed). */
+    @JvmStatic fun isRuExtendedOn(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_RU_EXT, false)
+
+    @JvmStatic fun isRuExtendedInstalled(ctx: Context): Boolean {
+        val f = ruExtTarget(ctx)
+        return f.isFile && f.length() == RU_EXT.size
+    }
+
+    @JvmStatic fun ruExtendedStatus(ctx: Context): String {
+        progress[RU_EXT_KEY]?.let { return "скачиваю: $it%" }
+        errors[RU_EXT_KEY]?.let { return "$it — нажми, чтобы повторить" }
+        if (isRuExtendedInstalled(ctx)) return "включён: 1,5 млн слов вместо 220 тыс. (${mb(RU_EXT.size)})"
+        return "1,5 млн слов вместо 220 тыс., ${mb(RU_EXT.size)} — включи, чтобы скачать"
+    }
+
+    @JvmStatic fun setRuExtended(ctx: Context, on: Boolean) {
+        val app = ctx.applicationContext
+        prefs(app).edit().putBoolean(KEY_RU_EXT, on).apply()
+        if (on) {
+            if (!isRuExtendedInstalled(app)) retryRuExtended(app)
+        } else {
+            errors.remove(RU_EXT_KEY)
+            if (ruExtTarget(app).delete()) reloadKeyboardDictionaries(app)
+        }
+        notifyChanged()
+    }
+
+    @JvmStatic fun retryRuExtended(ctx: Context) {
+        val app = ctx.applicationContext
+        startDownload(app, RU_EXT_KEY, RU_EXT, ruExtTarget(app)) {
+            // Switched off while downloading: drop the file again.
+            if (!isRuExtendedOn(app) && ruExtTarget(app).delete()) reloadKeyboardDictionaries(app)
+        }
+    }
+
+    private fun fetch(app: Context, locale: String, d: Dict, target: File) {
         // Partial file lives outside files/dicts/, otherwise the keyboard could try to open it.
         val tmpDir = File(DictionaryInfoUtils.getWordListTempDirectory(app)).apply { mkdirs() }
         val part = File(tmpDir, "ivol_" + d.file + ".part")

@@ -40,6 +40,7 @@ class IvolSettingsActivity : Activity() {
     private var updatesOpen: (() -> Unit)? = null
     private var aiOpen: (() -> Unit)? = null
     private var langsBox: LinearLayout? = null
+    private var ruExtBox: LinearLayout? = null
     private var voiceBox: LinearLayout? = null
 
     // Themed colors (light / dark from IvolTheme, applied in attachBaseContext).
@@ -551,6 +552,12 @@ class IvolSettingsActivity : Activity() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         langsBox = box
         body.addView(cardOf(box))
+        val ext = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        ruExtBox = ext
+        body.addView(cardOf(ext))
+        body.addView(note("Дополнительный словарь — большой русский словарь (Helium314/aosp-dictionaries, " +
+            "CC BY 4.0): больше форм слов и подсказки следующего слова. Заменяет встроенный, " +
+            "пока включён."))
         refreshLanguages()
     }
 
@@ -589,6 +596,40 @@ class IvolSettingsActivity : Activity() {
             box.addView(row)
         }
         box.addView(smallButton("+ Добавить язык") { pickLanguage() })
+        refreshRuExtended()
+    }
+
+    /** "Дополнительный словарь" for Russian: big downloadable word list instead of the built-in one. */
+    private fun refreshRuExtended() {
+        val box = ruExtBox ?: return
+        box.removeAllViews()
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(TextView(this).apply {
+            text = "Дополнительный словарь"
+            setTextColor(cText)
+            textSize = 16f
+        })
+        texts.addView(TextView(this).apply {
+            text = IvolLanguages.ruExtendedStatus(this@IvolSettingsActivity)
+            setTextColor(sub)
+            textSize = 12f
+        })
+        val on = IvolLanguages.isRuExtendedOn(this)
+        if (on && !IvolLanguages.isRuExtendedInstalled(this)) {
+            texts.setOnClickListener { IvolLanguages.retryRuExtended(this) }
+        }
+        row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(Switch(this).apply {
+            isChecked = on
+            setOnCheckedChangeListener { _, checked ->
+                IvolLanguages.setRuExtended(this@IvolSettingsActivity, checked)
+            }
+        })
+        box.addView(row)
     }
 
     private fun pickLanguage() {
