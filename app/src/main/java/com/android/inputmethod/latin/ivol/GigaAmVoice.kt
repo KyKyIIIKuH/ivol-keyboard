@@ -35,9 +35,9 @@ import kotlin.math.sqrt
  * Sber GigaAM v3 (Russian, ~230 MB) and Fluid Speech Pro (25 European languages, ~800 MB).
  * Each model is downloaded on demand and can be deleted from the settings screen.
  *
- * Push-to-talk on the mic zone of the space bar: recording runs only while the finger is down.
- * While holding, the speech is re-recognized about twice a second and the text in the field is
- * updated live; on release the final recognition replaces it.
+ * Voice input starts when the space bar is held for 350 ms and released; a later space press
+ * finishes recording. While recording, speech is re-recognized about twice a second and the text
+ * in the field is updated live; finishing replaces it with the final recognition.
  */
 object GigaAmVoice {
     enum class State { IDLE, DOWNLOADING, RECORDING, TRANSCRIBING }
@@ -117,10 +117,10 @@ object GigaAmVoice {
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("ivol_voice", Context.MODE_PRIVATE)
     fun selected(ctx: Context): Engine = engine(prefs(ctx).getString(PREF_ENGINE, ENGINE_GIGAAM))
 
-    /** Tap-to-talk session is recording (finger released after a quick tap): locks all keys except mic / space (= finish). */
+    /** Hands-free session is recording: locks other keys until the space bar finishes it. */
     @JvmStatic fun isToggleSession() = toggleSession && state == State.RECORDING
 
-    /** Switch the current recording session into hands-free tap-to-talk mode after a quick tap on the mic key. */
+    /** Keep a spacebar-started recording active after the long-press finger is released. */
     @JvmStatic fun enterToggleSession() {
         if (state == State.RECORDING && !toggleSession) {
             toggleSession = true
@@ -176,7 +176,7 @@ object GigaAmVoice {
     private var emitted = ""
     private var addLeadingSpace = false
     private var lowercaseStart = false
-    // main-thread only: current session was started in tap-to-talk mode
+    // main-thread only: recording stays active after the spacebar long-press is released
     private var toggleSession = false
     // main-thread only: field the session started in ("package/fieldId/inputType")
     private var fieldKey: String? = null
@@ -207,7 +207,7 @@ object GigaAmVoice {
     fun isInstalled(ctx: Context, e: Engine) = File(modelDir(ctx, e), ".installed").exists()
     fun isInstalled(ctx: Context) = isInstalled(ctx, selected(ctx))
 
-    /** Choose the model used by the mic key. The other model's files stay until deleted. */
+    /** Choose the model used for voice input. The other model's files stay until deleted. */
     fun select(ctx: Context, id: String) {
         prefs(ctx).edit().putString(PREF_ENGINE, id).apply()
         main.removeCallbacks(releaseRunnable)
@@ -255,7 +255,7 @@ object GigaAmVoice {
         State.IDLE -> null
     }
 
-    /** Finger down on the mic zone: start recording. */
+    /** Start recording from the spacebar long-press. */
     @JvmStatic fun onPress(ctx: Context) {
         Log.i(TAG, "onPress state=$state")
         when (state) {
