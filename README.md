@@ -13,7 +13,7 @@
 ## Скачать
 
 Готовый APK лежит в разделе
-[Releases](https://github.com/oiv-an/ivol-keyboard/releases/latest) — скачай файл
+[Releases](https://github.com/KyKyIIIKuH/ivol-keyboard/releases/latest) — скачай файл
 `ivol-keyboard-<версия>.apk` на телефон и открой его. Android спросит разрешение на установку
 приложений из этого источника, затем клавиатуру нужно включить в настройках
 («Язык и ввод» → «Экранная клавиатура») и выбрать как основную.
