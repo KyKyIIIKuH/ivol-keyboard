@@ -271,8 +271,14 @@ public final class Suggest {
                 // A one-letter word may only be the left part (preposition: "вдоме" -> "в доме").
                 // Over an existing correction only a missed space between two real words wins
                 // ("тотже" -> "тот же", but "спасибоо" stays "спасибо").
+                // A form of a known word that is missing from the dictionary must not be cut
+                // ("приедешь" -> "при едешь" is wrong: "приеду"/"приедет" exist).
+                final boolean inflection = ivolLooksLikeInflection(lower, split.mLeftLength);
+                if (inflection) {
+                    willAutoCorrect = false;
+                }
                 final boolean confident = split.mMinProbability >= IVOL_SPLIT_WIN_PROBABILITY
-                        && split.mRightLength >= 2;
+                        && split.mRightLength >= 2 && !inflection;
                 final boolean splitWins = canAutoCorrect && confident && (!hasAutoCorrection
                         || (split.mIsPureOmission && split.mLeftLength >= 2
                                 && consideredWord.length() >= 5));
@@ -381,6 +387,37 @@ public final class Suggest {
             }
         }
         return best;
+    }
+
+    private static final String[] IVOL_RU_ENDINGS = {
+            "а", "я", "у", "ю", "е", "и", "ы", "о", "ь", "й", "т", "л", "м",
+            "ла", "ло", "ли", "ть", "ти", "ет", "ит", "ут", "ют", "ат", "ят", "ем", "им",
+            "ешь", "ишь", "ете", "ите", "ой", "ый", "ий", "ая", "яя", "ое", "ее",
+            "ые", "ие", "ого", "его", "ому", "ему", "ом", "ам", "ям", "ами", "ями", "ах",
+            "ях", "ов", "ев", "ей", "ую", "юю", "ся", "сь"};
+
+    /**
+     * True if the word looks like an inflected form of a dictionary word whose stem runs past
+     * the split point: some "stem + ending" (stem = word minus 1..3 last letters, at least two
+     * letters longer than the left part) is a known word.
+     */
+    private boolean ivolLooksLikeInflection(final String lower, final int leftLength) {
+        final int n = lower.length();
+        final int minStem = Math.max(4, leftLength + 2);
+        for (int cut = 1; cut <= 3; ++cut) {
+            final int stemLength = n - cut;
+            if (stemLength < minStem) break;
+            final String stem = lower.substring(0, stemLength);
+            for (final String ending : IVOL_RU_ENDINGS) {
+                final String candidate = stem + ending;
+                if (candidate.equals(lower)) continue;
+                if (mDictionaryFacilitator.getMaxFrequencyOfWord(candidate)
+                        >= IVOL_SPLIT_MIN_PROBABILITY) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private int ivolPartProbability(final String part) {
