@@ -87,10 +87,10 @@ class IvolSettingsActivity : Activity() {
 
     private fun handleIntent(intent: Intent?) {
         if (intent?.getBooleanExtra(EXTRA_SCROLL_TO_AI, false) == true) scrollToAi()
-        // Came from the update icon: show the update block and start installing right away.
+        // Came from the update icon: show the update block and the "What's new" sheet.
         if (intent?.getBooleanExtra(EXTRA_INSTALL_UPDATE, false) == true) {
             scrollToUpdates()
-            IvolUpdater.checkNow(this)
+            askUpdate()
         }
     }
 
@@ -103,6 +103,7 @@ class IvolSettingsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         IvolUpdater.listener = { s -> runOnUiThread { updateStatusView?.text = s } }
+        IvolUpdater.onUpdateFound = { v, notes -> if (!isFinishing) showUpdateSheet(v, notes) }
         IvolLanguages.listener = Runnable { runOnUiThread { refreshLanguages() } }
         GigaAmVoice.settingsListener = Runnable { refreshVoice() }
         refreshLanguages()
@@ -111,13 +112,14 @@ class IvolSettingsActivity : Activity() {
         // Back from "allow installing apps": continue the update the user started.
         if (IvolUpdater.pendingInstall && (android.os.Build.VERSION.SDK_INT < 26 ||
                 packageManager.canRequestPackageInstalls())) {
-            IvolUpdater.checkNow(this)
+            IvolUpdater.checkNow(this, true)
         }
     }
 
     override fun onPause() {
         super.onPause()
         IvolUpdater.listener = null
+        IvolUpdater.onUpdateFound = null
         IvolLanguages.listener = null
         GigaAmVoice.settingsListener = null
     }
@@ -189,7 +191,7 @@ class IvolSettingsActivity : Activity() {
                 contentDescription = "Обновить"
                 setOnClickListener {
                     scrollToUpdates()
-                    IvolUpdater.checkNow(this@IvolSettingsActivity)
+                    askUpdate()
                 }
             }, LinearLayout.LayoutParams(dp(44), dp(44)))
         })
@@ -691,6 +693,40 @@ class IvolSettingsActivity : Activity() {
         return "Установлена версия " + IvolUpdater.currentVersion()
     }
 
+    /** Known newer version → "What's new" sheet right away; otherwise check GitHub first. */
+    private fun askUpdate() {
+        val v = IvolUpdater.availableVersion(this)
+        val notes = IvolUpdater.availableNotes(this)
+        if (v != null && notes != null && IvolUpdater.canInstall(this)) showUpdateSheet(v, notes)
+        else IvolUpdater.checkNow(this)
+    }
+
+    /** "What's new": release notes + Update / Later. Nothing is downloaded before "Update". */
+    private fun showUpdateSheet(version: String, notes: String) {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), dp(4))
+            addView(TextView(this@IvolSettingsActivity).apply {
+                text = "Сейчас ${IvolUpdater.currentVersion()} → новая $version"
+                setTextColor(sub)
+                textSize = 13f
+                setPadding(0, 0, 0, dp(10))
+            })
+            addView(TextView(this@IvolSettingsActivity).apply {
+                text = notes.ifBlank { "Описание изменений не указано." }
+                setTextColor(cText)
+                textSize = 15f
+                setLineSpacing(dp(3).toFloat(), 1f)
+            })
+        }
+        AlertDialog.Builder(this, dialogTheme)
+            .setTitle("Что нового в $version")
+            .setView(ScrollView(this).apply { addView(content) })
+            .setPositiveButton("Обновить") { _, _ -> IvolUpdater.checkNow(this, true) }
+            .setNegativeButton("Позже", null)
+            .show()
+    }
+
     private fun buildUpdates(root: LinearLayout, open: Boolean) {
         val s = section(root, "Обновления", open)
         updatesHeader = s.header
@@ -724,7 +760,7 @@ class IvolSettingsActivity : Activity() {
         }
         updateStatusView = status
         box.addView(status)
-        box.addView(smallButton("Проверить и обновить") { IvolUpdater.checkNow(this) })
+        box.addView(smallButton("Проверить и обновить") { askUpdate() })
         body.addView(cardOf(box))
     }
 

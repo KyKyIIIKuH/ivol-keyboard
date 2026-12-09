@@ -29,9 +29,10 @@ import java.util.concurrent.Executors
  *    background. Nothing is downloaded at this point.
  * 2. A newer `vX.Y.Z` release with an `ivol-keyboard-*.apk` asset → an update icon appears on the
  *    right of the keyboard top bar.
- * 3. Tap on the icon → settings screen → APK is downloaded into the private cache, size, SHA-256
- *    (GitHub asset digest), package, versionCode and signing certificate are verified → the system
- *    install dialog. Nothing is installed without the user's tap.
+ * 3. Tap on the icon → settings screen → a "What's new" sheet with the release notes and
+ *    "Update" / "Later" buttons. Only "Update" downloads the APK into the private cache; size,
+ *    SHA-256 (GitHub asset digest), package, versionCode and signing certificate are verified →
+ *    the system install dialog. Nothing is downloaded or installed without the user's tap.
  *
  * Only the release package `pro.ivol.keyboard` can install updates; a debug build only shows that a
  * new version exists.
@@ -50,6 +51,7 @@ object IvolUpdater {
     private const val KEY_AVAILABLE = "available_version"
     private const val KEY_READY_VERSION = "ready_version"
     private const val KEY_READY_FILE = "ready_file"
+    private const val KEY_NOTES = "available_notes"
 
     private const val DAY_MS = 24L * 60 * 60 * 1000
     private const val RETRY_AFTER_ERROR_MS = 2L * 60 * 60 * 1000
@@ -75,11 +77,15 @@ object IvolUpdater {
     /** Settings screen subscribes here; called on the main thread. */
     var listener: ((String) -> Unit)? = null
 
+    /** Settings screen: a newer version was found by [checkNow] (version, notes); main thread. */
+    var onUpdateFound: ((String, String) -> Unit)? = null
+
     /** The keyboard top bar subscribes here to show/hide the update icon; main thread. */
     @JvmStatic var onAvailableChanged: Runnable? = null
 
     private data class Release(
         val version: String, val apkUrl: String, val size: Long, val sha256: String?,
+        val notes: String,
     )
 
     private class UpdateException(msg: String) : Exception(msg)
@@ -114,11 +120,33 @@ object IvolUpdater {
         return if (compareVersions(v, currentVersion()) > 0) v else null
     }
 
-    private fun setAvailable(ctx: Context, v: String?) {
+    private fun setAvailable(ctx: Context, v: String?, notes: String? = null) {
         availableMem = v
-        prefs(ctx).edit().apply { if (v == null) remove(KEY_AVAILABLE) else putString(KEY_AVAILABLE, v) }.apply()
+        prefs(ctx).edit().apply {
+            if (v == null) remove(KEY_AVAILABLE).remove(KEY_NOTES)
+            else {
+                putString(KEY_AVAILABLE, v)
+                if (notes != null) putString(KEY_NOTES, notes)
+            }
+        }.apply()
         main.post { onAvailableChanged?.run() }
     }
+
+    /** Release notes of [availableVersion] saved by the last check, or null. */
+    @JvmStatic fun availableNotes(ctx: Context): String? =
+        if (availableVersion(ctx) == null) null else prefs(ctx).getString(KEY_NOTES, null)
+
+    /** GitHub release body (Markdown) → plain text for a dialog. */
+    private fun plainNotes(md: String): String = md.replace("\r", "")
+        .lines()
+        .filterNot { it.trim().startsWith("SHA-256", ignoreCase = true) }
+        .joinToString("\n") { line ->
+            val t = line.trimEnd().replace("**", "").replace("`", "").replace(Regex("^#+\\s*"), "")
+            if (t.startsWith("- ") || t.startsWith("* ")) "• " + t.substring(2) else t
+        }
+        .replace(Regex("\n{3,}"), "\n\n")
+        .trim()
+        .take(4000)
 
     // ---------------- hook from LatinIME (every key press — must stay cheap) ----------------
 
@@ -139,7 +167,7 @@ object IvolUpdater {
             try {
                 cleanup(app)
                 val rel = fetchLatest()
-                setAvailable(app, rel.version.takeIf { compareVersions(it, currentVersion()) > 0 })
+                setAvailable(app, rel.version.takeIf { compareVersions(it, currentVersion()) > 0 }, rel.notes)
                 Log.i(TAG, "background check: latest ${rel.version}, installed ${currentVersion()}")
             } catch (e: Throwable) {
                 // Offline / GitHub blocked: try again in a couple of hours, not on every key.
@@ -158,7 +186,11 @@ object IvolUpdater {
 
     // ---------------- settings screen: check + download + install, only on the user's tap ----------------
 
-    @JvmStatic fun checkNow(ctx: Context) {
+    /**
+     * [confirmed] = false: only check; a newer version → [onUpdateFound] (the screen shows
+     * "What's new" and asks). [confirmed] = true: the user pressed "Update" → download + install.
+     */
+    @JvmStatic @JvmOverloads fun checkNow(ctx: Context, confirmed: Boolean = false) {
         if (busy) {
             status("Уже проверяю…")
             return
@@ -169,7 +201,7 @@ object IvolUpdater {
         busy = true
         exec.execute {
             try {
-                flow(app)
+                flow(app, confirmed)
             } catch (e: UpdateException) {
                 Log.w(TAG, e.message ?: "update error")
                 status(e.message ?: "Ошибка обновления")
@@ -182,7 +214,7 @@ object IvolUpdater {
         }
     }
 
-    private fun flow(app: Context) {
+    private fun flow(app: Context, confirmed: Boolean) {
         cleanup(app)
         status("Проверяю GitHub…")
         val rel = fetchLatest()
@@ -191,10 +223,15 @@ object IvolUpdater {
             status("Установлена последняя версия ${currentVersion()}")
             return
         }
-        setAvailable(app, rel.version)
+        setAvailable(app, rel.version, rel.notes)
         if (!canInstall(app)) {
             status("На GitHub есть версия ${rel.version}. Эта сборка (отладочная) сама не " +
                 "обновляется — поставь релизный APK со страницы релизов.")
+            return
+        }
+        if (!confirmed) {
+            status("Есть версия ${rel.version}")
+            main.post { onUpdateFound?.invoke(rel.version, rel.notes) }
             return
         }
         val file = download(app, rel)
@@ -233,6 +270,7 @@ object IvolUpdater {
             val body = c.inputStream.bufferedReader().use { it.readText() }
             val j = JSONObject(body)
             val tag = j.optString("tag_name").trim()
+            val notes = plainNotes(j.optString("body"))
             if (tag.isEmpty()) throw UpdateException("В релизе GitHub нет номера версии")
             val assets = j.optJSONArray("assets") ?: throw UpdateException("В релизе $tag нет файлов")
             for (i in 0 until assets.length()) {
@@ -246,6 +284,7 @@ object IvolUpdater {
                     apkUrl = url,
                     size = a.optLong("size", -1L),
                     sha256 = digest.takeIf { it.length == 64 },
+                    notes = notes,
                 )
             }
             throw UpdateException("В релизе $tag нет APK")
