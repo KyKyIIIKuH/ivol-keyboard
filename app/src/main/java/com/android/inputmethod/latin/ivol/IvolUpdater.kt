@@ -23,7 +23,7 @@ import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 /**
- * IVOL: updates from GitHub Releases (repo oiv-an/ivol-keyboard).
+ * IVOL: updates from GitHub Releases (repo KyKyIIIKuH/ivol-keyboard).
  *
  * 1. Check: only when the person really types (first key press), at most once a day, in the
  *    background. Nothing is downloaded at this point.
@@ -39,7 +39,7 @@ import java.util.concurrent.Executors
  */
 object IvolUpdater {
     private const val TAG = "IvolUpdater"
-    const val REPO = "oiv-an/ivol-keyboard"
+    const val REPO = "KyKyIIIKuH/ivol-keyboard"
     private const val API_LATEST = "https://api.github.com/repos/$REPO/releases/latest"
     private const val DOWNLOAD_PREFIX = "https://github.com/$REPO/releases/download/"
     private const val RELEASE_PACKAGE = "pro.ivol.keyboard"
