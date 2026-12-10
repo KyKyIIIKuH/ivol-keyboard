@@ -400,7 +400,7 @@ public final class Suggest {
     private static final String[] IVOL_EN_ENDINGS = {
             "", "s", "es", "ed", "d", "ing", "er", "ers", "est", "ly", "y", "e", "ion", "ions",
             "ment", "ments", "ness", "able", "ful"};
-    
+
     /**
      * True if the word looks like an inflected form of a dictionary word whose stem runs past
      * the split point: some "stem + ending" (stem = word minus 1..3 last letters, at least two
