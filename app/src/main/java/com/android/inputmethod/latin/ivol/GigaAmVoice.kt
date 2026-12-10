@@ -176,6 +176,7 @@ object GigaAmVoice {
     private var emitted = ""
     private var addLeadingSpace = false
     private var lowercaseStart = false
+    private var fieldHadTextAtStart = false
     // main-thread only: recording stays active after the spacebar long-press is released
     private var toggleSession = false
     // main-thread only: field the session started in ("package/fieldId/inputType")
@@ -326,12 +327,24 @@ object GigaAmVoice {
         if (state == State.RECORDING) onRelease(service)
     }
 
-    /** Drop the recording (service destroyed). */
+    /** Cancel a dictation if the host cleared the editor after consuming its emitted text. */
+    @JvmStatic fun onInputFieldChanged(service: LatinIME) {
+        if ((state == State.RECORDING || state == State.TRANSCRIBING)
+            && (emitted.isNotEmpty() || fieldHadTextAtStart)
+            && fieldKey == currentFieldKey(service)
+            && isCurrentFieldEmpty(service)) {
+            cancel()
+        }
+    }
+
+    /** Cancel recording or pending final recognition (for example after the host sends the text). */
     @JvmStatic fun cancel() {
-        if (state != State.RECORDING) return
-        stopRecorder()
+        if (state != State.RECORDING && state != State.TRANSCRIBING) return
+        if (recording) stopRecorder()
         session++
         emitted = ""
+        toggleSession = false
+        fieldHadTextAtStart = false
         setState(State.IDLE)
     }
 
@@ -454,14 +467,24 @@ object GigaAmVoice {
         return "${ei.packageName}/${ei.fieldId}/${ei.inputType}"
     }
 
+    private fun isCurrentFieldEmpty(service: LatinIME): Boolean {
+        val ic = service.currentInputConnection ?: return false
+        if (!ic.getSelectedText(0).isNullOrEmpty()) return false
+        return ic.getTextBeforeCursor(1, 0).isNullOrEmpty()
+            && ic.getTextAfterCursor(1, 0).isNullOrEmpty()
+    }
+
     private fun prepareInsertion() {
         emitted = ""
+        fieldHadTextAtStart = false
         val service = ime ?: return
         fieldKey = currentFieldKey(service)
         try { service.ivolCommitTypedForExternalInput() } catch (e: Throwable) { Log.w(TAG, "commitTyped failed", e) }
         val ic = service.currentInputConnection ?: return
         ic.finishComposingText()
         val before = ic.getTextBeforeCursor(2, 0)?.toString() ?: ""
+        val after = ic.getTextAfterCursor(2, 0)?.toString() ?: ""
+        fieldHadTextAtStart = before.isNotEmpty() || after.isNotEmpty()
         val prev = before.lastOrNull()
         val prevNonSpace = before.trimEnd().lastOrNull()
         addLeadingSpace = prev != null && !prev.isWhitespace()
@@ -497,12 +520,18 @@ object GigaAmVoice {
         val del = current.length - common
         val ins = target.substring(common)
         val before = ic.getTextBeforeCursor(current.length, 0)?.toString()
+        if ((current.isNotEmpty() || fieldHadTextAtStart)
+            && before != current && isCurrentFieldEmpty(service)) {
+            cancel()
+            return
+        }
         Log.i(TAG, "showText final=$final emitted='$current' fieldTail='$before' target='$target' del=$del ins='$ins'")
         // If the field no longer ends with what we emitted (app changed it), do not delete anything.
         // If the field no longer ends with what we emitted (app/IME changed it), re-insert the full text.
         if (current.isEmpty() || before == current) service.ivolVoiceEdit(del, ins)
         else service.ivolVoiceEdit(0, target)
         emitted = if (final) "" else target
+        if (final) fieldHadTextAtStart = false
     }
 
     // ---------------------------------------------------------------- recording

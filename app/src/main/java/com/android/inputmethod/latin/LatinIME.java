@@ -1227,6 +1227,7 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
 
     @Override
     public void onWindowHidden() {
+        com.android.inputmethod.latin.ivol.GigaAmVoice.onInputFieldChanged(this);
         super.onWindowHidden();
         com.android.inputmethod.latin.ivol.GigaAmVoice.onHidden();
         com.android.inputmethod.latin.ivol.ClipboardPanelView.hideCurrent();
@@ -1272,6 +1273,7 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
             final int composingSpanStart, final int composingSpanEnd) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd,
                 composingSpanStart, composingSpanEnd);
+        com.android.inputmethod.latin.ivol.GigaAmVoice.onInputFieldChanged(this);
         if (mSuggestionStripView != null) {
             mSuggestionStripView.ivolSetHasSelection(newSelStart != newSelEnd);
         }
