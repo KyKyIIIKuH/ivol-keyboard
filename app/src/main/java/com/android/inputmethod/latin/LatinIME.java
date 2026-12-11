@@ -1198,6 +1198,15 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
         setNeutralSuggestionStrip();
     }
 
+    // IVOL: cursor positions produced by the current dictation (start + every voice edit).
+    private final java.util.ArrayDeque<Integer> mIvolVoiceCursor = new java.util.ArrayDeque<>();
+
+    public void ivolVoiceMarkCursor(final boolean reset) {
+        if (reset) mIvolVoiceCursor.clear();
+        mIvolVoiceCursor.addLast(mInputLogic.mConnection.getExpectedSelectionStart());
+        while (mIvolVoiceCursor.size() > 32) mIvolVoiceCursor.removeFirst();
+    }
+
     /**
      * IVOL: voice edit through RichInputConnection so LatinIME treats the cursor move as its own
      * (otherwise onUpdateSelection restarts suggestions on the last word and the next commit
@@ -1213,6 +1222,7 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
             c.finishComposingText();
             if (deleteBefore > 0) {
                 c.deleteTextBeforeCursor(deleteBefore);
+                ivolVoiceMarkCursor(false);
             }
             if (insert != null && !insert.isEmpty()) {
                 c.commitText(insert, 1);
@@ -1220,6 +1230,7 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
         } finally {
             c.endBatchEdit();
         }
+        ivolVoiceMarkCursor(false);
         // IVOL: the word the user was typing before the mic is gone, so drop its suggestions
         // (otherwise the strip keeps showing it while dictating).
         setNeutralSuggestionStrip();
@@ -1281,6 +1292,14 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
             Log.i(TAG, "onUpdateSelection: oss=" + oldSelStart + ", ose=" + oldSelEnd
                     + ", nss=" + newSelStart + ", nse=" + newSelEnd
                     + ", cs=" + composingSpanStart + ", ce=" + composingSpanEnd);
+        }
+
+        if (com.android.inputmethod.latin.ivol.GigaAmVoice.isActive()
+                && !mIvolVoiceCursor.contains(-1)
+                && (newSelStart != newSelEnd || !mIvolVoiceCursor.contains(newSelStart))) {
+            Log.i(TAG, "IVOL voice: external cursor move " + newSelStart + "/" + newSelEnd
+                    + " ours=" + mIvolVoiceCursor);
+            com.android.inputmethod.latin.ivol.GigaAmVoice.onExternalSelectionChange();
         }
 
         // This call happens whether our view is displayed or not, but if it's not then we should
@@ -1627,6 +1646,10 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
     @Override
     public void onCodeInput(final int codePoint, final int x, final int y,
             final boolean isKeyRepeat) {
+        if ((codePoint == Constants.CODE_ENTER || codePoint == Constants.CODE_SHIFT_ENTER)
+                && com.android.inputmethod.latin.ivol.GigaAmVoice.deferEnter()) {
+            return;
+        }
         // TODO: this processing does not belong inside LatinIME, the caller should be doing this.
         final MainKeyboardView mainKeyboardView = mKeyboardSwitcher.getMainKeyboardView();
         // x and y include some padding, but everything down the line (especially native

@@ -727,6 +727,12 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     // IVOL: long press on space starts a hands-free recording session.
     private static final long IVOL_SPACE_VOICE_LONG_PRESS_MS = 350L;
 
+    private boolean isOnIvolEnter(final int x, final int y) {
+        final Key key = mKeyDetector.detectHitKey(x, y);
+        return key != null && (key.getCode() == Constants.CODE_ENTER
+                || key.getCode() == Constants.CODE_SHIFT_ENTER);
+    }
+
     private boolean isOnIvolSpace(final int x, final int y) {
         final Key key = mKeyDetector.detectHitKey(x, y);
         return key != null && key.getCode() == Constants.CODE_SPACE;
@@ -752,6 +758,10 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
                     mIvolVoicePointerId = id;
                     performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
                     com.android.inputmethod.latin.ivol.GigaAmVoice.onRelease(getContext());
+                } else if (isOnIvolEnter((int)event.getX(index), (int)event.getY(index))) {
+                    mIvolVoicePointerId = id;
+                    performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                    com.android.inputmethod.latin.ivol.GigaAmVoice.deferEnter();
                 }
             }
             return true; // locked while recording

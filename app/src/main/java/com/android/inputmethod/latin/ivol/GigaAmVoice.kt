@@ -120,6 +120,9 @@ object GigaAmVoice {
     /** Hands-free session is recording: locks other keys until the space bar finishes it. */
     @JvmStatic fun isToggleSession() = toggleSession && state == State.RECORDING
 
+    /** Dictation in progress (recording or final recognition pending). */
+    @JvmStatic fun isActive() = state == State.RECORDING || state == State.TRANSCRIBING
+
     /** Keep a spacebar-started recording active after the long-press finger is released. */
     @JvmStatic fun enterToggleSession() {
         if (state == State.RECORDING && !toggleSession) {
@@ -174,6 +177,8 @@ object GigaAmVoice {
 
     // main-thread only: text this session has put into the field
     private var emitted = ""
+    // main-thread only: Enter pressed while the final recognition is pending.
+    private var pendingEnter = false
     private var addLeadingSpace = false
     private var lowercaseStart = false
     private var fieldHadTextAtStart = false
@@ -277,6 +282,7 @@ object GigaAmVoice {
         }
         activeId = eng.id
         toggleSession = false
+        pendingEnter = false
         main.removeCallbacks(releaseRunnable)
         prepareInsertion()
         if (!startRecording(ctx)) return
@@ -316,8 +322,49 @@ object GigaAmVoice {
                     showText(text, true)
                     if (text.trim().length >= BACKUP_MIN_CHARS) ClipboardHistory.addDictation(text.trim())
                 }
+                firePendingEnter()
                 scheduleRelease()
             }
+        }
+    }
+
+    /** Stop and discard late recognition results after external cursor/text changes. */
+    @JvmStatic fun onExternalSelectionChange() {
+        if (state != State.RECORDING && state != State.TRANSCRIBING) return
+        Log.i(TAG, "external selection change, state=$state emitted=${emitted.length}")
+        if (state == State.RECORDING) stopRecorder()
+        session++
+        pendingEnter = false
+        emitted = ""
+        toggleSession = false
+        setState(State.IDLE)
+        scheduleRelease()
+    }
+
+    /** Finish recognition before forwarding Enter; false means there is no active dictation. */
+    @JvmStatic fun deferEnter(): Boolean {
+        val service = ime ?: return false
+        when (state) {
+            State.RECORDING -> { pendingEnter = true; onRelease(service) }
+            State.TRANSCRIBING -> pendingEnter = true
+            else -> return false
+        }
+        Log.i(TAG, "enter deferred, state=$state")
+        if (state == State.IDLE) firePendingEnter()
+        return true
+    }
+
+    private fun firePendingEnter() {
+        if (!pendingEnter) return
+        pendingEnter = false
+        val service = ime ?: return
+        main.post {
+            service.onCodeInput(
+                com.android.inputmethod.latin.common.Constants.CODE_ENTER,
+                com.android.inputmethod.latin.common.Constants.NOT_A_COORDINATE,
+                com.android.inputmethod.latin.common.Constants.NOT_A_COORDINATE,
+                false,
+            )
         }
     }
 
@@ -342,6 +389,7 @@ object GigaAmVoice {
         if (state != State.RECORDING && state != State.TRANSCRIBING) return
         if (recording) stopRecorder()
         session++
+        pendingEnter = false
         emitted = ""
         toggleSession = false
         fieldHadTextAtStart = false
@@ -482,6 +530,7 @@ object GigaAmVoice {
         try { service.ivolCommitTypedForExternalInput() } catch (e: Throwable) { Log.w(TAG, "commitTyped failed", e) }
         val ic = service.currentInputConnection ?: return
         ic.finishComposingText()
+        service.ivolVoiceMarkCursor(true)
         val before = ic.getTextBeforeCursor(2, 0)?.toString() ?: ""
         val after = ic.getTextAfterCursor(2, 0)?.toString() ?: ""
         fieldHadTextAtStart = before.isNotEmpty() || after.isNotEmpty()
@@ -520,6 +569,12 @@ object GigaAmVoice {
         val del = current.length - common
         val ins = target.substring(common)
         val before = ic.getTextBeforeCursor(current.length, 0)?.toString()
+        // The message may have been sent/cleared while dictation was in progress.
+        if (current.isNotEmpty() && before.isNullOrEmpty()) {
+            Log.i(TAG, "field cleared during dictation -> stop")
+            onExternalSelectionChange()
+            return
+        }
         if ((current.isNotEmpty() || fieldHadTextAtStart)
             && before != current && isCurrentFieldEmpty(service)) {
             cancel()
