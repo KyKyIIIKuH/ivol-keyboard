@@ -188,7 +188,7 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
                 new Runnable() {
                     @Override
                     public void run() {
-                        onClick(findViewById(R.id.ivol_tb_translate));
+                        runLocalTranslate();
                     }
                 },
                 new Runnable() {
@@ -406,6 +406,14 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
                 mAiRow.setAlpha(1f);
             }
         });
+    }
+
+    private void runLocalTranslate() {
+        final com.android.inputmethod.latin.LatinIME ime =
+                com.android.inputmethod.latin.ivol.ClipboardHistory.getIme();
+        if (ime != null && com.android.inputmethod.latin.ivol.IvolTranslator.onButton(ime)) {
+            showLanguages(ime);
+        }
     }
 
     public void setMoreSuggestionsHeight(final int remainingHeight) {
@@ -726,10 +734,12 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
             return;
         }
         if (id == R.id.ivol_tb_translate) {
-            final com.android.inputmethod.latin.LatinIME ime =
-                    com.android.inputmethod.latin.ivol.ClipboardHistory.getIme();
-            if (ime != null && com.android.inputmethod.latin.ivol.IvolTranslator.onButton(ime)) {
-                showLanguages(ime);
+            // IVOL: settings switch "tap = model translation"; long press still offers both.
+            if (com.android.inputmethod.latin.ivol.IvolAiPrefs.translateTapLlm(getContext())) {
+                com.android.inputmethod.latin.ivol.ClipboardPanelView.hideCurrent();
+                runAiAction(com.android.inputmethod.latin.ivol.IvolAiPrefs.ACTION_TRANSLATE);
+            } else {
+                runLocalTranslate();
             }
             return;
         }
