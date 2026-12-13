@@ -283,6 +283,7 @@ object GigaAmVoice {
         activeId = eng.id
         toggleSession = false
         pendingEnter = false
+        pendingAction = null
         main.removeCallbacks(releaseRunnable)
         prepareInsertion()
         if (!startRecording(ctx)) return
@@ -323,6 +324,7 @@ object GigaAmVoice {
                     if (text.trim().length >= BACKUP_MIN_CHARS) ClipboardHistory.addDictation(text.trim())
                 }
                 firePendingEnter()
+                firePendingAction()
                 scheduleRelease()
             }
         }
@@ -335,6 +337,7 @@ object GigaAmVoice {
         if (state == State.RECORDING) stopRecorder()
         session++
         pendingEnter = false
+        pendingAction = null
         emitted = ""
         toggleSession = false
         setState(State.IDLE)
@@ -354,6 +357,20 @@ object GigaAmVoice {
         return true
     }
 
+    /** Stop active dictation when Delete or system Back is pressed; keep its text. */
+    @JvmStatic fun stopByKey(): Boolean {
+        val service = ime ?: return false
+        return when (state) {
+            State.RECORDING -> {
+                Log.i(TAG, "stopped by key")
+                onRelease(service)
+                true
+            }
+            State.TRANSCRIBING -> true
+            else -> false
+        }
+    }
+
     private fun firePendingEnter() {
         if (!pendingEnter) return
         pendingEnter = false
@@ -366,6 +383,28 @@ object GigaAmVoice {
                 false,
             )
         }
+    }
+
+    // main-thread only: toolbar action tapped during dictation
+    private var pendingAction: Runnable? = null
+
+    /** Finish dictation before running a toolbar action so it sees the final recognized text. */
+    @JvmStatic fun deferAction(action: Runnable): Boolean {
+        val service = ime ?: return false
+        when (state) {
+            State.RECORDING -> { pendingAction = action; onRelease(service) }
+            State.TRANSCRIBING -> pendingAction = action
+            else -> return false
+        }
+        Log.i(TAG, "toolbar action deferred, state=$state")
+        if (state == State.IDLE) firePendingAction()
+        return true
+    }
+
+    private fun firePendingAction() {
+        val action = pendingAction ?: return
+        pendingAction = null
+        main.post(action)
     }
 
     /** Keyboard hidden: finish the recording and keep the text (never drop a long dictation). */
@@ -390,6 +429,7 @@ object GigaAmVoice {
         if (recording) stopRecorder()
         session++
         pendingEnter = false
+        pendingAction = null
         emitted = ""
         toggleSession = false
         fieldHadTextAtStart = false
