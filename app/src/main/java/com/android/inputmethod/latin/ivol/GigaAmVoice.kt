@@ -68,6 +68,11 @@ object GigaAmVoice {
     const val ENGINE_FLUID = "fluid"
     const val MODEL_NAME_V4 = "sherpa-onnx-nemo-transducer-punct-giga-am-v4-ru-en-2026-11-28"
     private const val PREF_ENGINE = "voice_engine"
+    const val PREF_SILENCE_TIMEOUT_SECONDS = "silence_timeout_seconds"
+    const val DEFAULT_SILENCE_TIMEOUT_SECONDS = 3
+    const val MIN_SILENCE_TIMEOUT_SECONDS = 1
+    const val MAX_SILENCE_TIMEOUT_SECONDS = 10
+    private const val SILENCE_RMS_THRESHOLD = 0.02
 
     @JvmField val ENGINES = listOf(
         Engine(
@@ -116,6 +121,17 @@ object GigaAmVoice {
     // Own prefs file: writing to IvolPrefs would trigger a keyboard rebuild.
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("ivol_voice", Context.MODE_PRIVATE)
     fun selected(ctx: Context): Engine = engine(prefs(ctx).getString(PREF_ENGINE, ENGINE_GIGAAM))
+
+    @JvmStatic fun silenceTimeoutSeconds(ctx: Context): Int = prefs(ctx).getInt(
+        PREF_SILENCE_TIMEOUT_SECONDS, DEFAULT_SILENCE_TIMEOUT_SECONDS,
+    ).coerceIn(MIN_SILENCE_TIMEOUT_SECONDS, MAX_SILENCE_TIMEOUT_SECONDS)
+
+    @JvmStatic fun setSilenceTimeoutSeconds(ctx: Context, seconds: Int) {
+        prefs(ctx).edit().putInt(
+            PREF_SILENCE_TIMEOUT_SECONDS,
+            seconds.coerceIn(MIN_SILENCE_TIMEOUT_SECONDS, MAX_SILENCE_TIMEOUT_SECONDS),
+        ).apply()
+    }
 
     /** Hands-free session is recording: locks other keys until the space bar finishes it. */
     @JvmStatic fun isToggleSession() = toggleSession && state == State.RECORDING
@@ -651,9 +667,12 @@ object GigaAmVoice {
         recording = true
         setState(State.RECORDING)
         val appCtx = ctx.applicationContext
+        val silenceTimeoutMs = silenceTimeoutSeconds(appCtx) * 1000L
         recordThread = Thread({
             val buf = ShortArray(1600) // 100 ms
             val start = SystemClock.elapsedRealtime()
+            var silenceStartedAt: Long? = start
+            var silenceStopRequested = false
             var lastNotify = 0L
             try {
                 rec.startRecording()
@@ -673,9 +692,20 @@ object GigaAmVoice {
                         }
                         sampleCount += n
                     }
-                    level = min(1f, sqrt(sum / n).toFloat() * 8f)
+                    val rms = sqrt(sum / n)
+                    level = min(1f, rms.toFloat() * 8f)
                     val now = SystemClock.elapsedRealtime()
                     if (now - lastNotify > 60) { lastNotify = now; notifyChanged() }
+                    if (rms < SILENCE_RMS_THRESHOLD) {
+                        val silenceSince = silenceStartedAt ?: now.also { silenceStartedAt = it }
+                        if (!silenceStopRequested && now - silenceSince >= silenceTimeoutMs) {
+                            silenceStopRequested = true
+                            main.post { onRelease(appCtx) }
+                            break
+                        }
+                    } else {
+                        silenceStartedAt = null
+                    }
                     if (now - start > MAX_RECORD_MS) { main.post { onRelease(appCtx) }; break }
                 }
             } catch (e: Exception) {

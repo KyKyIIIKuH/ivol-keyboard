@@ -512,6 +512,16 @@ class IvolSettingsActivity : Activity() {
             "или просто тапни и отпусти — запись пойдёт сама, а повторный тап по микрофону или пробелу " +
             "завершит диктовку (пока идёт запись, остальные клавиши не нажимаются; длинная диктовка " +
             "дублируется в историю буфера)."))
+        body.addView(slider(
+            "Останавливать после тишины",
+            GigaAmVoice.PREF_SILENCE_TIMEOUT_SECONDS,
+            GigaAmVoice.MIN_SILENCE_TIMEOUT_SECONDS,
+            GigaAmVoice.MAX_SILENCE_TIMEOUT_SECONDS,
+            GigaAmVoice.silenceTimeoutSeconds(this),
+            GigaAmVoice.DEFAULT_SILENCE_TIMEOUT_SECONDS,
+            persist = { GigaAmVoice.setSilenceTimeoutSeconds(this, it) },
+        ) { "$it сек" })
+        body.addView(note("Запись завершится, если тишина длится указанное время. Отсчёт начинается с начала записи."))
         body.addView(note("Модель распознаёт речь прямо на телефоне. Выбери, какой пользоваться; " +
             "ненужную можно удалить, чтобы не занимала место."))
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -878,6 +888,7 @@ class IvolSettingsActivity : Activity() {
     private fun slider(
         title: String, key: String, min: Int, max: Int, value: Int, def: Int,
         onStop: (() -> Unit)? = null,
+        persist: ((Int) -> Unit)? = null,
         fmt: (Int) -> String,
     ): View {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -897,8 +908,11 @@ class IvolSettingsActivity : Activity() {
         sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar, prog: Int, fromUser: Boolean) {
                 valueView.text = fmt(prog + min)
-                if (fromUser) IvolPrefs.prefs(this@IvolSettingsActivity).edit()
-                    .putInt(key, prog + min).apply()
+                if (fromUser) {
+                    if (persist != null) persist(prog + min)
+                    else IvolPrefs.prefs(this@IvolSettingsActivity).edit()
+                        .putInt(key, prog + min).apply()
+                }
             }
             override fun onStartTrackingTouch(s: SeekBar) {}
             override fun onStopTrackingTouch(s: SeekBar) { onStop?.invoke() }
