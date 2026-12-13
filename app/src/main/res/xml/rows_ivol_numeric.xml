@@ -27,9 +27,9 @@
         <Key latin:keyStyle="ivolNumericToAlphaKeyStyle" />
         <Key latin:keyStyle="ivolNumericToSymbolKeyStyle" />
         <Key latin:keySpec="!text/keyspec_comma" latin:keyWidth="10%p" />
-        <Key latin:keySpec="0" latin:keyStyle="numKeyStyle" latin:keyWidth="24%p" />
+        <Key latin:keySpec="0" latin:keyStyle="numKeyStyle" latin:keyWidth="29%p" />
         <Key latin:keySpec="!text/keyspec_period" latin:keyWidth="10%p" />
         <Key latin:keySpec="=" latin:keyStyle="numModeKeyStyle" latin:backgroundType="functional" latin:keyWidth="12%p" />
-        <Key latin:keyStyle="enterKeyStyle" latin:keyWidth="fillRight" />
+        <Key latin:keyStyle="enterKeyStyle" latin:backgroundType="normal" latin:keyWidth="15%p" />
     </Row>
 </merge>
