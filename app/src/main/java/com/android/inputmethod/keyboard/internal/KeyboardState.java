@@ -52,6 +52,7 @@ public final class KeyboardState {
         public void setEmojiKeyboard();
         public void setSymbolsKeyboard();
         public void setSymbolsShiftedKeyboard();
+        public void setNumericKeyboard();
 
         /**
          * Request to call back {@link KeyboardState#onUpdateShiftState(int, int)}.
@@ -79,6 +80,7 @@ public final class KeyboardState {
     private static final int SWITCH_STATE_MOMENTARY_ALPHA_AND_SYMBOL = 3;
     private static final int SWITCH_STATE_MOMENTARY_SYMBOL_AND_MORE = 4;
     private static final int SWITCH_STATE_MOMENTARY_ALPHA_SHIFT = 5;
+    private static final int SWITCH_STATE_NUMERIC = 6;
     private int mSwitchState = SWITCH_STATE_ALPHA;
 
     // TODO: Consolidate these two mode booleans into one integer to distinguish between alphabet,
@@ -337,6 +339,19 @@ public final class KeyboardState {
         mSwitchState = SWITCH_STATE_SYMBOL_BEGIN;
     }
 
+    private void setNumericKeyboard() {
+        if (DEBUG_INTERNAL_ACTION) {
+            Log.d(TAG, "setNumericKeyboard");
+        }
+        mSwitchActions.setNumericKeyboard();
+        mIsAlphabetMode = false;
+        mIsEmojiMode = false;
+        mIsSymbolShifted = false;
+        mRecapitalizeMode = RecapitalizeStatus.NOT_A_RECAPITALIZE_MODE;
+        mAlphabetShiftState.setShiftLocked(false);
+        mSwitchState = SWITCH_STATE_NUMERIC;
+    }
+
     private void setEmojiKeyboard() {
         if (DEBUG_INTERNAL_ACTION) {
             Log.d(TAG, "setEmojiKeyboard");
@@ -368,6 +383,12 @@ public final class KeyboardState {
             // Nothing to do here. See {@link #onReleaseKey(int,boolean)}.
         } else if (code == Constants.CODE_SWITCH_ALPHA_SYMBOL) {
             onPressSymbol(autoCapsFlags, recapitalizeMode);
+        } else if (code == Constants.CODE_SWITCH_SYMBOL_NUMERIC) {
+            setNumericKeyboard();
+        } else if (code == Constants.CODE_SWITCH_NUMERIC_SYMBOL) {
+            setSymbolsKeyboard();
+        } else if (code == Constants.CODE_SWITCH_NUMERIC_ALPHA) {
+            setAlphabetKeyboard(autoCapsFlags, recapitalizeMode);
         } else {
             mShiftKeyState.onOtherKeyPressed();
             mSymbolKeyState.onOtherKeyPressed();
@@ -658,6 +679,9 @@ public final class KeyboardState {
             // IVOL: like Yandex - the symbols keyboard stays until the user taps "ABC"
             // (AOSP switched back to letters after a space / enter).
             break;
+        case SWITCH_STATE_NUMERIC:
+            // IVOL: numeric mode persists until one of its explicit layout keys is pressed.
+            break;
         }
 
         // If the code is a letter, update keyboard shift state.
@@ -684,6 +708,7 @@ public final class KeyboardState {
         case SWITCH_STATE_ALPHA: return "ALPHA";
         case SWITCH_STATE_SYMBOL_BEGIN: return "SYMBOL-BEGIN";
         case SWITCH_STATE_SYMBOL: return "SYMBOL";
+        case SWITCH_STATE_NUMERIC: return "NUMERIC";
         case SWITCH_STATE_MOMENTARY_ALPHA_AND_SYMBOL: return "MOMENTARY-ALPHA-SYMBOL";
         case SWITCH_STATE_MOMENTARY_SYMBOL_AND_MORE: return "MOMENTARY-SYMBOL-MORE";
         case SWITCH_STATE_MOMENTARY_ALPHA_SHIFT: return "MOMENTARY-ALPHA_SHIFT";
@@ -694,7 +719,8 @@ public final class KeyboardState {
     @Override
     public String toString() {
         return "[keyboard=" + (mIsAlphabetMode ? mAlphabetShiftState.toString()
-                : (mIsSymbolShifted ? "SYMBOLS_SHIFTED" : "SYMBOLS"))
+                : (mSwitchState == SWITCH_STATE_NUMERIC ? "NUMERIC"
+                        : (mIsSymbolShifted ? "SYMBOLS_SHIFTED" : "SYMBOLS")))
                 + " shift=" + mShiftKeyState
                 + " symbol=" + mSymbolKeyState
                 + " switch=" + switchStateToString(mSwitchState) + "]";

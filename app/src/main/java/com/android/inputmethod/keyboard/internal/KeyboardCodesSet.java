@@ -53,6 +53,9 @@ public final class KeyboardCodesSet {
         "key_emoji",
         "key_alpha_from_emoji",
         "key_unspecified",
+        "key_switch_symbol_numeric",
+        "key_switch_numeric_symbol",
+        "key_switch_numeric_alpha",
     };
 
     private static final int[] DEFAULT = {
@@ -73,6 +76,9 @@ public final class KeyboardCodesSet {
         Constants.CODE_EMOJI,
         Constants.CODE_ALPHA_FROM_EMOJI,
         Constants.CODE_UNSPECIFIED,
+        Constants.CODE_SWITCH_SYMBOL_NUMERIC,
+        Constants.CODE_SWITCH_NUMERIC_SYMBOL,
+        Constants.CODE_SWITCH_NUMERIC_ALPHA,
     };
 
     static {

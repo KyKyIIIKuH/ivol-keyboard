@@ -943,11 +943,44 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
             params.mAnimAlpha = mAltCodeKeyWhileTypingAnimAlpha;
         }
         final int code = key.getCode();
-        super.onDrawKeyTopVisuals(key, canvas, paint, params);
+        if (code == Constants.CODE_SWITCH_SYMBOL_NUMERIC) {
+            drawNumericLayoutSwitchLabel(key, canvas, paint, params);
+        } else {
+            super.onDrawKeyTopVisuals(key, canvas, paint, params);
+        }
         if (code == Constants.CODE_SPACE) {
             // IVOL: Yandex style - language name is always shown on the space bar.
             drawLanguageOnSpacebar(key, canvas, paint);
         }
+    }
+
+    private void drawNumericLayoutSwitchLabel(final Key key, final Canvas canvas,
+            final Paint paint, final KeyDrawParams params) {
+        final int originalColor = paint.getColor();
+        final float originalTextSize = paint.getTextSize();
+        final float originalTextScaleX = paint.getTextScaleX();
+        final Typeface originalTypeface = paint.getTypeface();
+        final Align originalTextAlign = paint.getTextAlign();
+
+        paint.setColor(key.isEnabled() ? params.mFunctionalTextColor : Color.TRANSPARENT);
+        paint.setAlpha(paint.getAlpha() * params.mAnimAlpha / Constants.Color.ALPHA_OPAQUE);
+        paint.setTypeface(Typeface.DEFAULT);
+        paint.setTextSize(params.mLabelSize);
+        paint.setTextScaleX(1.0f);
+        paint.setTextAlign(Align.CENTER);
+
+        final Paint.FontMetrics metrics = paint.getFontMetrics();
+        final float lineHeight = metrics.descent - metrics.ascent;
+        final float baseline = (key.getHeight() - 2.0f * lineHeight) / 2.0f - metrics.ascent;
+        final float centerX = key.getDrawWidth() / 2.0f;
+        canvas.drawText("1 2", centerX, baseline, paint);
+        canvas.drawText("3 4", centerX, baseline + lineHeight, paint);
+
+        paint.setColor(originalColor);
+        paint.setTextSize(originalTextSize);
+        paint.setTextScaleX(originalTextScaleX);
+        paint.setTypeface(originalTypeface);
+        paint.setTextAlign(originalTextAlign);
     }
 
     private boolean fitsTextIntoWidth(final int width, final String text, final Paint paint) {
@@ -1052,6 +1085,11 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     private void drawLanguageOnSpacebar(final Key key, final Canvas canvas, final Paint paint) {
         final Keyboard keyboard = getKeyboard();
         if (keyboard == null) {
+            return;
+        }
+        if (keyboard.mId.mElementId == KeyboardId.ELEMENT_IVOL_NUMERIC
+                && com.android.inputmethod.latin.ivol.GigaAmVoice.getState()
+                        == com.android.inputmethod.latin.ivol.GigaAmVoice.State.IDLE) {
             return;
         }
         final int width = key.getWidth();

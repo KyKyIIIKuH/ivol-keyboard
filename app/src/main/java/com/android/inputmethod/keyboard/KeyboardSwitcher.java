@@ -278,6 +278,14 @@ public final class KeyboardSwitcher implements KeyboardState.SwitchActions {
         setKeyboard(KeyboardId.ELEMENT_SYMBOLS, KeyboardSwitchState.OTHER);
     }
 
+    @Override
+    public void setNumericKeyboard() {
+        if (DEBUG_ACTION) {
+            Log.d(TAG, "setNumericKeyboard");
+        }
+        setKeyboard(KeyboardId.ELEMENT_IVOL_NUMERIC, KeyboardSwitchState.OTHER);
+    }
+
     // Implements {@link KeyboardState.SwitchActions}.
     @Override
     public void setSymbolsShiftedKeyboard() {

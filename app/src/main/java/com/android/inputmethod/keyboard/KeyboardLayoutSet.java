@@ -167,23 +167,27 @@ public final class KeyboardLayoutSet {
     @Nonnull
     public Keyboard getKeyboard(final int baseKeyboardLayoutSetElementId) {
         final int keyboardLayoutSetElementId;
-        switch (mParams.mMode) {
-        case KeyboardId.MODE_PHONE:
-            if (baseKeyboardLayoutSetElementId == KeyboardId.ELEMENT_SYMBOLS) {
-                keyboardLayoutSetElementId = KeyboardId.ELEMENT_PHONE_SYMBOLS;
-            } else {
-                keyboardLayoutSetElementId = KeyboardId.ELEMENT_PHONE;
+        if (baseKeyboardLayoutSetElementId == KeyboardId.ELEMENT_IVOL_NUMERIC) {
+            keyboardLayoutSetElementId = KeyboardId.ELEMENT_IVOL_NUMERIC;
+        } else {
+            switch (mParams.mMode) {
+            case KeyboardId.MODE_PHONE:
+                if (baseKeyboardLayoutSetElementId == KeyboardId.ELEMENT_SYMBOLS) {
+                    keyboardLayoutSetElementId = KeyboardId.ELEMENT_PHONE_SYMBOLS;
+                } else {
+                    keyboardLayoutSetElementId = KeyboardId.ELEMENT_PHONE;
+                }
+                break;
+            case KeyboardId.MODE_NUMBER:
+            case KeyboardId.MODE_DATE:
+            case KeyboardId.MODE_TIME:
+            case KeyboardId.MODE_DATETIME:
+                keyboardLayoutSetElementId = KeyboardId.ELEMENT_NUMBER;
+                break;
+            default:
+                keyboardLayoutSetElementId = baseKeyboardLayoutSetElementId;
+                break;
             }
-            break;
-        case KeyboardId.MODE_NUMBER:
-        case KeyboardId.MODE_DATE:
-        case KeyboardId.MODE_TIME:
-        case KeyboardId.MODE_DATETIME:
-            keyboardLayoutSetElementId = KeyboardId.ELEMENT_NUMBER;
-            break;
-        default:
-            keyboardLayoutSetElementId = baseKeyboardLayoutSetElementId;
-            break;
         }
 
         ElementParams elementParams = mParams.mKeyboardLayoutSetElementIdToParamsMap.get(
@@ -387,6 +391,12 @@ public final class KeyboardLayoutSet {
                 throw new RuntimeException(e.getMessage() + " in " + mParams.mKeyboardLayoutSetName,
                         e);
             }
+            final ElementParams ivolNumericParams = new ElementParams();
+            ivolNumericParams.mKeyboardXmlId = R.xml.kbd_ivol_numeric;
+            ivolNumericParams.mSupportsSplitLayout = false;
+            ivolNumericParams.mAllowRedundantMoreKeys = true;
+            mParams.mKeyboardLayoutSetElementIdToParamsMap.put(
+                    KeyboardId.ELEMENT_IVOL_NUMERIC, ivolNumericParams);
             return new KeyboardLayoutSet(mContext, mParams);
         }
 

@@ -55,13 +55,14 @@
     <Row
         latin:keyWidth="9.091%p"
     >
-        <!-- IVOL: same bottom row as letters (Yandex): ABC | globe | , | space | . | enter -->
+        <!-- IVOL: same bottom row as letters: ABC | numeric | , | space | . | enter -->
         <Key
             latin:keyStyle="toAlphaKeyStyle"
             latin:backgroundType="functional"
             latin:keyWidth="12.5%p" />
         <Key
-            latin:keyStyle="languageSwitchKeyStyle"
+            latin:keySpec="1 2 3 4|!code/key_switch_symbol_numeric"
+            latin:keyActionFlags="noKeyPreview"
             latin:backgroundType="functional"
             latin:keyWidth="10.3%p" />
         <Key

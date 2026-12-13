@@ -481,7 +481,10 @@ public final class InputLogic {
         }
         if (!inputTransaction.didAutoCorrect() && processedEvent.mKeyCode != Constants.CODE_SHIFT
                 && processedEvent.mKeyCode != Constants.CODE_CAPSLOCK
-                && processedEvent.mKeyCode != Constants.CODE_SWITCH_ALPHA_SYMBOL)
+                && processedEvent.mKeyCode != Constants.CODE_SWITCH_ALPHA_SYMBOL
+                && processedEvent.mKeyCode != Constants.CODE_SWITCH_SYMBOL_NUMERIC
+                && processedEvent.mKeyCode != Constants.CODE_SWITCH_NUMERIC_SYMBOL
+                && processedEvent.mKeyCode != Constants.CODE_SWITCH_NUMERIC_ALPHA)
             mLastComposedWord.deactivate();
         if (Constants.CODE_DELETE != processedEvent.mKeyCode) {
             mEnteredText = null;
@@ -668,6 +671,11 @@ public final class InputLogic {
                 // Note: Calling back to the keyboard on symbol key is handled in
                 // {@link #onPressKey(int,int,boolean)} and {@link #onReleaseKey(int,boolean)}.
                 break;
+              case Constants.CODE_SWITCH_SYMBOL_NUMERIC:
+              case Constants.CODE_SWITCH_NUMERIC_SYMBOL:
+              case Constants.CODE_SWITCH_NUMERIC_ALPHA:
+                  // IVOL: layout-only keys are handled by KeyboardState on press.
+                  break;
             case Constants.CODE_SETTINGS:
                 onSettingsKeyPressed();
                 break;

@@ -106,6 +106,20 @@
         latin:keyLabelFlags="alignIconToBottom"
         latin:keyActionFlags="enableLongPress"
         latin:parentStyle="numKeyBaseStyle" />
+    <key-style
+        latin:styleName="ivolNumericToAlphaKeyStyle"
+        latin:keySpec="!text/keylabel_to_alpha|!code/key_switch_numeric_alpha"
+        latin:keyLabelFlags="fontNormal|followKeyLabelRatio|autoXScale|followFunctionalTextColor"
+        latin:keyActionFlags="noKeyPreview"
+        latin:backgroundType="functional"
+        latin:parentStyle="numKeyBaseStyle" />
+    <key-style
+        latin:styleName="ivolNumericToSymbolKeyStyle"
+        latin:keySpec="!text/keylabel_to_symbol|!code/key_switch_numeric_symbol"
+        latin:keyLabelFlags="fontNormal|followKeyLabelRatio|autoXScale|followFunctionalTextColor"
+        latin:keyActionFlags="noKeyPreview"
+        latin:backgroundType="functional"
+        latin:parentStyle="numKeyBaseStyle" />
     <!-- TODO: Consolidate these space key styles with numSpaceKeyStyle above by introducing <case>
          predicator that checks device form-factor. -->
     <switch>

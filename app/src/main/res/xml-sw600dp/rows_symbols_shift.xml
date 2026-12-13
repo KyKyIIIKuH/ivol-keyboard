@@ -69,6 +69,10 @@
         <Key
             latin:keyStyle="toAlphaKeyStyle"
             latin:keyWidth="10%p" />
+        <Key
+            latin:keySpec="1 2 3 4|!code/key_switch_symbol_numeric"
+            latin:keyActionFlags="noKeyPreview"
+            latin:keyWidth="10%p" />
         <include
             latin:keyboardLayout="@xml/row_symbols_shift4" />
         <include
