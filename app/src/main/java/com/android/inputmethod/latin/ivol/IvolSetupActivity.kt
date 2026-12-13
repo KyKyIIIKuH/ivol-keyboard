@@ -54,13 +54,7 @@ class IvolSetupActivity : Activity() {
             else android.R.style.Theme_DeviceDefault_Light_NoActionBar)
         super.onCreate(savedInstanceState)
         imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
-        window.statusBarColor = bg
-        window.navigationBarColor = bg
-        if (!dark) {
-            var flags = window.decorView.systemUiVisibility or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-            if (android.os.Build.VERSION.SDK_INT >= 26) flags = flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-            window.decorView.systemUiVisibility = flags
-        }
+        IvolTheme.applySystemBars(window, dark, bg)
         val r = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(24), dp(48), dp(24), dp(24))

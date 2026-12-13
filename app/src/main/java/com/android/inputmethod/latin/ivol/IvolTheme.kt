@@ -3,6 +3,8 @@ package com.android.inputmethod.latin.ivol
 import android.content.Context
 import android.content.res.Configuration
 import android.view.ContextThemeWrapper
+import android.view.Window
+import androidx.core.view.WindowCompat
 
 /**
  * IVOL: light / dark theme choice for the keyboard and our screens.
@@ -51,4 +53,16 @@ object IvolTheme {
 
     /** Color from the current theme of [ctx] (its resources already carry the override). */
     @JvmStatic fun color(ctx: Context, id: Int): Int = ctx.getColor(id)
+
+    /** Apply this screen's bar colors and icon contrast using the AndroidX compatibility API. */
+    @JvmStatic
+    @Suppress("DEPRECATION") // Color setters remain the compatible API while decor fitting is enabled.
+    fun applySystemBars(window: Window, dark: Boolean, color: Int) {
+        window.statusBarColor = color
+        window.navigationBarColor = color
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
 }

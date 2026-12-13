@@ -66,8 +66,8 @@ object IvolTranslator {
     }
 
     private fun nameIn(code: String): String {
-        val ru = Locale("ru")
-        val n = Locale(code).getDisplayLanguage(ru)
+        val ru = Locale.forLanguageTag("ru")
+        val n = Locale.forLanguageTag(code.replace('_', '-')).getDisplayLanguage(ru)
         // "польский" -> "польский"; used as "Перевожу на польский…"
         return n.lowercase(ru)
     }

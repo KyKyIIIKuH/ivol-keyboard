@@ -334,7 +334,8 @@ class IvolAiSuggestView @JvmOverloads constructor(
 class IvolPhraseSelectView(context: Context) : View(context) {
     private val density = resources.displayMetrics.density
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = 15f * resources.displayMetrics.scaledDensity
+        textSize = android.util.TypedValue.applyDimension(
+            android.util.TypedValue.COMPLEX_UNIT_SP, 15f, resources.displayMetrics)
         color = context.getColor(R.color.ivol_t_text)
     }
     private val selPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {

@@ -30,8 +30,8 @@ android {
         applicationId = "pro.ivol.keyboard"
         minSdk = 24
         targetSdk = 30
-        versionCode = 41
-        versionName = "1.0.2"
+        versionCode = 42
+        versionName = "1.0.3"
         ndk { abiFilters += listOf("arm64-v8a") }
         // Public builds ship with empty AI settings; the user fills them in the app.
         buildConfigField("String", "IVOL_AI_BASE_URL", "\"\"")
@@ -89,8 +89,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
-
     buildFeatures { buildConfig = true }
 
     lint {
@@ -99,9 +97,16 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
 dependencies {
     implementation("androidx.core:core:1.13.1")
     implementation("androidx.annotation:annotation:1.9.1")
+    implementation("androidx.preference:preference:1.2.1")
     implementation("androidx.viewpager:viewpager:1.1.0")
     implementation("com.google.code.findbugs:jsr305:3.0.2")
     // IVOL: sherpa-onnx (Apache-2.0) for on-device GigaAM speech recognition.

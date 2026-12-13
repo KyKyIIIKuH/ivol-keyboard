@@ -7,13 +7,13 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.preference.PreferenceManager
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import androidx.preference.PreferenceManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -68,13 +68,7 @@ class IvolSettingsActivity : Activity() {
         setTheme(if (dark) android.R.style.Theme_DeviceDefault_NoActionBar
             else android.R.style.Theme_DeviceDefault_Light_NoActionBar)
         super.onCreate(savedInstanceState)
-        window.statusBarColor = bg
-        window.navigationBarColor = bg
-        if (!dark) {
-            var flags = window.decorView.systemUiVisibility or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-            if (android.os.Build.VERSION.SDK_INT >= 26) flags = flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-            window.decorView.systemUiVisibility = flags
-        }
+        IvolTheme.applySystemBars(window, dark, bg)
         IvolPrefs.init(this)
         setContentView(build())
         handleIntent(intent)
@@ -308,7 +302,7 @@ class IvolSettingsActivity : Activity() {
             p.getInt(IvolPrefs.KEY_VIBRO, IvolPrefs.VIBRO_DEFAULT), IvolPrefs.VIBRO_DEFAULT,
             onStop = {
                 // Let the user feel the new strength right away.
-                IvolPrefs.vibrate(getSystemService(VIBRATOR_SERVICE) as? android.os.Vibrator)
+                IvolPrefs.vibrate(getSystemService(android.os.Vibrator::class.java))
             }) { "$it%" })
 
         look.addView(TextView(this).apply {
@@ -689,7 +683,7 @@ class IvolSettingsActivity : Activity() {
 
     private fun pickLanguage() {
         val enabled = IvolLanguages.enabled(this)
-        val ru = java.text.Collator.getInstance(java.util.Locale("ru"))
+        val ru = java.text.Collator.getInstance(java.util.Locale.forLanguageTag("ru"))
         val locs = IvolLanguages.locales(this).filter { it !in enabled }
             .sortedWith(compareBy(ru) { IvolLanguages.displayName(it) })
         if (locs.isEmpty()) return

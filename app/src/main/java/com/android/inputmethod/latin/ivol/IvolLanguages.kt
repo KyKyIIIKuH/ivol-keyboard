@@ -159,7 +159,18 @@ object IvolLanguages {
         return (0 until imi.subtypeCount).map { imi.getSubtypeAt(it) }
     }
 
-    @JvmStatic fun locales(ctx: Context): List<String> = allSubtypes(ctx).map { it.locale }.distinct()
+    @JvmStatic fun locales(ctx: Context): List<String> = allSubtypes(ctx).map { subtype ->
+        val languageTag = subtype.languageTag
+        when (languageTag) {
+            "sr-Latn" -> "sr_ZZ" // Preserve the dictionary key for the custom Serbian subtype.
+            "fil" -> "tl" // Keep the legacy subtype key used by the language picker.
+            "" -> subtypeLegacyLocale(subtype)
+            else -> languageTag.replace('-', '_')
+        }
+    }.distinct()
+
+    @Suppress("DEPRECATION") // Older declared subtypes have no languageTag in method.xml.
+    private fun subtypeLegacyLocale(subtype: InputMethodSubtype): String = subtype.locale
 
     /** Russian name of the language, e.g. "Польский", "Испанский (США)". */
     @JvmStatic fun displayName(locale: String): String {
@@ -169,8 +180,8 @@ object IvolLanguages {
             "es_419" -> return "Испанский (Латинская Америка)"
         }
         val p = locale.split('_')
-        val l = if (p.size > 1) Locale(p[0], p[1]) else Locale(p[0])
-        val ru = Locale("ru")
+        val l = Locale.forLanguageTag(locale.replace('_', '-'))
+        val ru = Locale.forLanguageTag("ru")
         val name = if (locale == "en_US" || p.size == 1) l.getDisplayLanguage(ru) else l.getDisplayName(ru)
         return name.replaceFirstChar { it.titlecase(ru) }
     }
