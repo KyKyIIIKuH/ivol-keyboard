@@ -130,6 +130,7 @@
             latin:keyStyle="numSpaceKeyStyle" />
         <Key
             latin:keyStyle="enterKeyStyle"
+            latin:backgroundType="normal"
             latin:keyWidth="fillRight" />
     </Row>
 </merge>

@@ -96,6 +96,7 @@
             latin:keyStyle="numKeyStyle" />
         <Key
             latin:keyStyle="enterKeyStyle"
+            latin:backgroundType="normal"
             latin:keyXPos="-14%p"
             latin:keyWidth="fillRight" />
     </Row>
