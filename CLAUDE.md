@@ -141,23 +141,26 @@ Anything else — multi-file changes, feature implementation, bugfix with >1 ste
 #### Browser Use (Confirmation Required)
 Using the built-in browser (browser_* tools: navigation, clicks, screenshots, etc.) is allowed **only after explicit confirmation from the user**. Do not open the browser, navigate to any URL, or verify pages via the browser without the user's explicit approval in the current task. This rule applies to sub-agents too.
 
-## Automatic Application Version Increment
+## Automatic Application Versioning
 
-Before completing a task, check the Git working tree from the project root:
+Before completing a task, inspect the Git working tree from the project root with the permitted version-check commands. Consider staged and unstaged changes and untracked files that affect the app, including production source, resources, manifest, UI, app configuration, and dependencies. Documentation-only changes, comments, tests without production changes, generated/service files that do not affect APK/AAB contents, and version-number-only changes do not by themselves require a version bump.
 
-```bash
-git status --porcelain
-```
+If there are no app-affecting changes, leave the version unchanged. For app-affecting changes, choose the SemVer component according to user impact, not the size of the diff:
 
-- If the working tree is clean, do not change the application version.
-- If there are staged, unstaged, or untracked changes, inspect `app/build.gradle.kts`.
-- Increment the version only when both the current `versionCode` and `versionName` still match their values in `HEAD`. This prevents a second increment when a previous run already changed the version but its changes remain uncommitted.
-- When they match, increase `versionCode` by 1 and increase the patch component of `versionName` by 1. Do not change any other fields or settings in `app/build.gradle.kts`.
-- Do not create a Git commit automatically; leave the version change in the current uncommitted changes.
-- If the repository has no accessible `HEAD`, or either original version value cannot be determined reliably, leave the version unchanged and report why.
-- At the end of the task, report whether uncommitted changes were found, whether the version was incremented, the old and new `versionCode` and `versionName`, or the reason the version was not changed.
+- **MAJOR**: incompatible changes to APIs, data formats, established functionality, or a substantial redesign that breaks familiar workflows. Increment MAJOR and reset MINOR and PATCH to zero.
+- **MINOR**: new backward-compatible functionality, settings, modes, integrations, or other meaningful capability expansion. Increment MINOR and reset PATCH to zero.
+- **PATCH**: bug fixes, stability, performance, or display corrections that add no functionality and preserve compatibility. Increment PATCH.
+- Technical refactoring, renaming, or formatting alone does not require a bump. If several types apply, use the highest required level. Do not select MAJOR merely because a task is large.
 
-This version-check procedure is a specific exception to the Git command restriction below. Do not use other Git commands to manage version control; all other version-control operations remain manual.
+For versions `0.x.y`, keep MAJOR at zero until an explicit decision to make the first stable public release. Bug fixes increment PATCH; new functionality and incompatible changes increment MINOR and reset PATCH to zero. Do not automatically switch to `1.0.0`.
+
+Update the version centrally in `app/build.gradle.kts` unless the project has another established single source of truth. Every actual `versionName` bump must increase `versionCode` by exactly 1; never derive, decrease, reset, or reuse `versionCode`. Do not add prerelease suffixes unless explicitly requested and consistent with the project scheme. Avoid unrelated Gradle changes.
+
+To prevent repeated increments, compare the current `versionCode` and `versionName` in the build file with the values in `HEAD`. Increment once for the task's app-affecting changes only if both still match `HEAD`; if the version was already changed relative to `HEAD`, do not increment again. If `HEAD` or the original values are unavailable or uncertain, leave the version unchanged and report why. Do not count the version edit itself as an app change requiring another bump.
+
+This version check is the only exception to the Git command restriction below. Do not use Git commands to manage version control; do not create a commit automatically. Before finishing, verify the selected SemVer level, the resulting `versionName`, and that `versionCode` increased by exactly one. Check Gradle syntax and run a suitable Gradle check/build when practical; report accurately whether it was run and its result.
+
+At the end, report whether uncommitted changes were found, whether the version changed, old and new `versionName`/`versionCode` when applicable, the change type and reason, the file, and the verification performed. If no bump is needed, state why. If the change type is genuinely ambiguous, do not guess; explain the options.
 
 ## Strict Git Ban
 You are **strictly forbidden** from executing any `git` commands (e.g., `git add`, `git commit`, `git push`, `git pull`, `git checkout`, `git diff`, `git merge`, etc.) to manage version control or modify the repository state. All version control operations are handled manually by the user. This ban applies to sub-agents too.
