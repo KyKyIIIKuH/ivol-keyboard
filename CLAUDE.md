@@ -141,6 +141,24 @@ Anything else — multi-file changes, feature implementation, bugfix with >1 ste
 #### Browser Use (Confirmation Required)
 Using the built-in browser (browser_* tools: navigation, clicks, screenshots, etc.) is allowed **only after explicit confirmation from the user**. Do not open the browser, navigate to any URL, or verify pages via the browser without the user's explicit approval in the current task. This rule applies to sub-agents too.
 
+## Automatic Application Version Increment
+
+Before completing a task, check the Git working tree from the project root:
+
+```bash
+git status --porcelain
+```
+
+- If the working tree is clean, do not change the application version.
+- If there are staged, unstaged, or untracked changes, inspect `app/build.gradle.kts`.
+- Increment the version only when both the current `versionCode` and `versionName` still match their values in `HEAD`. This prevents a second increment when a previous run already changed the version but its changes remain uncommitted.
+- When they match, increase `versionCode` by 1 and increase the patch component of `versionName` by 1. Do not change any other fields or settings in `app/build.gradle.kts`.
+- Do not create a Git commit automatically; leave the version change in the current uncommitted changes.
+- If the repository has no accessible `HEAD`, or either original version value cannot be determined reliably, leave the version unchanged and report why.
+- At the end of the task, report whether uncommitted changes were found, whether the version was incremented, the old and new `versionCode` and `versionName`, or the reason the version was not changed.
+
+This version-check procedure is a specific exception to the Git command restriction below. Do not use other Git commands to manage version control; all other version-control operations remain manual.
+
 ## Strict Git Ban
 You are **strictly forbidden** from executing any `git` commands (e.g., `git add`, `git commit`, `git push`, `git pull`, `git checkout`, `git diff`, `git merge`, etc.) to manage version control or modify the repository state. All version control operations are handled manually by the user. This ban applies to sub-agents too.
 
