@@ -187,8 +187,11 @@ public final class KeyboardSwitcher implements KeyboardState.SwitchActions {
         keyboardView.updateShortcutKey(mRichImm.isShortcutImeReady());
         final boolean subtypeChanged = (oldKeyboard == null)
                 || !newKeyboard.mId.mSubtype.equals(oldKeyboard.mId.mSubtype);
-        final int languageOnSpacebarFormatType = LanguageOnSpacebarUtils
-                .getLanguageOnSpacebarFormatType(newKeyboard.mId.mSubtype);
+        final int languageOnSpacebarFormatType = newKeyboard.mId.mElementId
+                == KeyboardId.ELEMENT_NUMBER
+                ? LanguageOnSpacebarUtils.FORMAT_TYPE_NONE
+                : LanguageOnSpacebarUtils.getLanguageOnSpacebarFormatType(
+                        newKeyboard.mId.mSubtype);
         final boolean hasMultipleEnabledIMEsOrSubtypes = mRichImm
                 .hasMultipleEnabledIMEsOrSubtypes(true /* shouldIncludeAuxiliarySubtypes */);
         keyboardView.startDisplayLanguageOnSpacebar(subtypeChanged, languageOnSpacebarFormatType,

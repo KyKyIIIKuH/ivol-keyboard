@@ -829,6 +829,11 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
                 removeCallbacks(mIvolSpaceVoiceStart);
                 // Drop the pressed space so nothing is typed on finger-up.
                 cancelAllOngoingEvents();
+                final Keyboard keyboard = getKeyboard();
+                if (keyboard != null
+                        && keyboard.mId.mElementId == KeyboardId.ELEMENT_NUMBER) {
+                    return true;
+                }
                 performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
                 final com.android.inputmethod.latin.LatinIME ime =
                         com.android.inputmethod.latin.ivol.ClipboardHistory.getIme();
@@ -1110,6 +1115,9 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         if (com.android.inputmethod.latin.ivol.GigaAmVoice.getState()
                 != com.android.inputmethod.latin.ivol.GigaAmVoice.State.IDLE) {
             drawIvolVoiceOnSpace(key, canvas);
+            return;
+        }
+        if (keyboard.mId.mElementId == KeyboardId.ELEMENT_NUMBER) {
             return;
         }
         final String name = keyboard.mId.mSubtype.getMiddleDisplayName();
