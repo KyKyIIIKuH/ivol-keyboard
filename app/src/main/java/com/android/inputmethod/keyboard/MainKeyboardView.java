@@ -831,7 +831,8 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
                 cancelAllOngoingEvents();
                 final Keyboard keyboard = getKeyboard();
                 if (keyboard != null
-                        && keyboard.mId.mElementId == KeyboardId.ELEMENT_NUMBER) {
+                        && (keyboard.mId.mElementId == KeyboardId.ELEMENT_NUMBER
+                                || keyboard.mId.mElementId == KeyboardId.ELEMENT_PHONE)) {
                     return true;
                 }
                 performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
@@ -1117,7 +1118,8 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
             drawIvolVoiceOnSpace(key, canvas);
             return;
         }
-        if (keyboard.mId.mElementId == KeyboardId.ELEMENT_NUMBER) {
+        if (keyboard.mId.mElementId == KeyboardId.ELEMENT_NUMBER
+                || keyboard.mId.mElementId == KeyboardId.ELEMENT_PHONE) {
             return;
         }
         final String name = keyboard.mId.mSubtype.getMiddleDisplayName();

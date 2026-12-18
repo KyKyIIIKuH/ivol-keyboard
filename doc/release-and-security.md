@@ -4,7 +4,7 @@
 
 ## Параметры публикации
 
-Gradle задаёт `applicationId` `pro.ivol.keyboard`, `versionName` `1.0.7`, `versionCode` `46`, минимальный Android API 24 и ABI `arm64-v8a`. Перед каждым выпуском увеличивайте версию приложения так, чтобы новый APK имел больший `versionCode`; проверка обновления также сравнивает версии релиза.
+Gradle задаёт `applicationId` `pro.ivol.keyboard`, `versionName` `1.0.8`, `versionCode` `47`, минимальный Android API 24 и ABI `arm64-v8a`. Перед каждым выпуском увеличивайте версию приложения так, чтобы новый APK имел больший `versionCode`; проверка обновления также сравнивает версии релиза.
 
 Публичный артефакт ожидается как `ivol-keyboard-<версия>.apk` в GitHub Releases проекта `oiv-an/ivol-keyboard`. Само приложение загружает метаданные последнего GitHub Release, но устанавливать обновление умеет только релизный пакет `pro.ivol.keyboard`, не debug-сборка.
 
