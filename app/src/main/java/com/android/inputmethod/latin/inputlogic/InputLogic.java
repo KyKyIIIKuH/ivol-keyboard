@@ -24,6 +24,7 @@ import android.text.TextUtils;
 import android.text.style.BackgroundColorSpan;
 import android.text.style.SuggestionSpan;
 import android.util.Log;
+import android.util.Patterns;
 import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.inputmethod.CorrectionInfo;
@@ -104,6 +105,10 @@ public final class InputLogic {
     // Find a way to remove it for readability.
     private boolean mIsAutoCorrectionIndicatorOn;
     private long mDoubleSpacePeriodCountdownStart;
+    // A period may be inside a domain. Wait for the next text fragment before adding its
+    // sentence-separating space.
+    private int mIvolPendingPeriodSpacePosition = Constants.NOT_A_CURSOR_POSITION;
+    private boolean mIvolPendingAutoCaps;
 
     // The word being corrected while the cursor is in the middle of the word.
     // Note: This does not have a composing span, so it must be handled separately.
@@ -151,6 +156,8 @@ public final class InputLogic {
         resetComposingState(true /* alsoResetLastComposedWord */);
         mDeleteCount = 0;
         mSpaceState = SpaceState.NONE;
+        mIvolPendingPeriodSpacePosition = Constants.NOT_A_CURSOR_POSITION;
+        mIvolPendingAutoCaps = false;
         mRecapitalizeStatus.disable(); // Do not perform recapitalize until the cursor is moved once
         mCurrentlyPressedHardwareKeys.clear();
         mSuggestedWords = SuggestedWords.getEmptyInstance();
@@ -315,12 +322,18 @@ public final class InputLogic {
             inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
             resetComposingState(true /* alsoResetLastComposedWord */);
             mConnection.commitCompletion(suggestionInfo.mApplicationSpecifiedCompletionInfo);
+            if (mIvolPendingPeriodSpacePosition != Constants.NOT_A_CURSOR_POSITION) {
+                resolveIvolPendingPeriodSpace(settingsValues);
+            }
             mConnection.endBatchEdit();
             return inputTransaction;
         }
 
         commitChosenWord(settingsValues, suggestion, LastComposedWord.COMMIT_TYPE_MANUAL_PICK,
                 LastComposedWord.NOT_A_SEPARATOR);
+        if (mIvolPendingPeriodSpacePosition != Constants.NOT_A_CURSOR_POSITION) {
+            resolveIvolPendingPeriodSpace(settingsValues);
+        }
         mConnection.endBatchEdit();
         // Don't allow cancellation of manual pick
         mLastComposedWord.deactivate();
@@ -362,6 +375,8 @@ public final class InputLogic {
         // We set this to NONE because after a cursor move, we don't want the space
         // state-related special processing to kick in.
         mSpaceState = SpaceState.NONE;
+        mIvolPendingPeriodSpacePosition = Constants.NOT_A_CURSOR_POSITION;
+        mIvolPendingAutoCaps = false;
 
         final boolean selectionChangedOrSafeToReset =
                 oldSelStart != newSelStart || oldSelEnd != newSelEnd // selection changed
@@ -524,6 +539,9 @@ public final class InputLogic {
             } else {
                 commitTyped(settingsValues, LastComposedWord.NOT_A_SEPARATOR);
             }
+        }
+        if (mIvolPendingPeriodSpacePosition != Constants.NOT_A_CURSOR_POSITION) {
+            resolveIvolPendingPeriodSpace(settingsValues);
         }
         final int codePointBeforeCursor = mConnection.getCodePointBeforeCursor();
         if (Character.isLetterOrDigit(codePointBeforeCursor)
@@ -816,7 +834,9 @@ public final class InputLogic {
                 // Validity check
                 throw new RuntimeException("Should not be composing here");
             }
-            insertAutomaticSpaceIfOptionsAndTextAllow(settingsValues);
+            if (mIvolPendingPeriodSpacePosition == Constants.NOT_A_CURSOR_POSITION) {
+                insertAutomaticSpaceIfOptionsAndTextAllow(settingsValues);
+            }
         }
 
         if (mWordComposer.isCursorFrontOrMiddleOfComposingWord()) {
@@ -894,7 +914,17 @@ public final class InputLogic {
         final boolean shouldAvoidSendingCode = Constants.CODE_SPACE == codePoint
                 && !settingsValues.mSpacingAndPunctuations.mCurrentLanguageHasSpaces
                 && wasComposingWord;
+        final boolean keepPendingPeriodSpace = codePoint == '.'
+                && mIvolPendingPeriodSpacePosition != Constants.NOT_A_CURSOR_POSITION;
+        final boolean pendingAutoCaps = mIvolPendingAutoCaps;
+        int pendingPeriodSpacePosition = keepPendingPeriodSpace
+                ? Constants.NOT_A_CURSOR_POSITION : getIvolPendingPeriodSpacePosition();
+        if (!keepPendingPeriodSpace) {
+            mIvolPendingPeriodSpacePosition = Constants.NOT_A_CURSOR_POSITION;
+            mIvolPendingAutoCaps = false;
+        }
         if (mWordComposer.isCursorFrontOrMiddleOfComposingWord()) {
+            pendingPeriodSpacePosition = Constants.NOT_A_CURSOR_POSITION;
             // If we are in the middle of a recorrection, we need to commit the recorrection
             // first so that we can insert the separator at the current cursor position.
             // We also need to unlearn the original word that is now being corrected.
@@ -914,6 +944,12 @@ public final class InputLogic {
                 commitTyped(settingsValues,
                         StringUtils.newSingleCodePointString(codePoint));
             }
+        }
+
+        if (pendingPeriodSpacePosition != Constants.NOT_A_CURSOR_POSITION
+                && settingsValues.shouldInsertSpacesAutomatically()
+                && settingsValues.mSpacingAndPunctuations.mCurrentLanguageHasSpaces) {
+            insertSpaceAtPosition(pendingPeriodSpacePosition, pendingAutoCaps);
         }
 
         final boolean swapWeakSpace = tryStripSpaceAndReturnWhetherShouldSwapInstead(event,
@@ -963,7 +999,8 @@ public final class InputLogic {
             }
         } else {
             // IVOL: after . , ! ? : ; typed right after a letter, arm a phantom space so the
-            // next word gets a space automatically ("дела." + "все" -> "дела. все").
+            // next word gets a space automatically. For a period, defer spacing and auto-caps
+            // until the fragment can be checked for a domain.
             // Skipped after digits ("3.14", "10:30"); phantom space is inserted only when the next
             // letter is typed, so "дела." + Enter stays without a trailing space.
             final int ivolBefore = mConnection.getCodePointBeforeCursor();
@@ -971,8 +1008,7 @@ public final class InputLogic {
                     || codePoint == '!' || codePoint == '?' || codePoint == ':'
                     || codePoint == ';')
                     && ivolBefore > 0 && Character.isLetter(ivolBefore)
-                    // e-mail / path-like text before the cursor -> no space (URLs are also
-                    // rejected later by insertAutomaticSpaceIfOptionsAndTextAllow).
+                    // E-mail and path-like text before the cursor should not arm a sentence space.
                     && !ivolLooksLikeAddress();
             if (ivolAutoSpace || (SpaceState.PHANTOM == inputTransaction.mSpaceState
                     && settingsValues.isUsuallyFollowedBySpace(codePoint))
@@ -993,6 +1029,12 @@ public final class InputLogic {
             }
 
             sendKeyCodePoint(settingsValues, codePoint);
+            if (ivolAutoSpace && codePoint == '.'
+                    && mIvolPendingPeriodSpacePosition == Constants.NOT_A_CURSOR_POSITION) {
+                mIvolPendingAutoCaps = (getCurrentAutoCapsState(settingsValues)
+                        & (TextUtils.CAP_MODE_WORDS | TextUtils.CAP_MODE_SENTENCES)) != 0;
+                mIvolPendingPeriodSpacePosition = mConnection.getExpectedSelectionStart();
+            }
 
             // Set punctuation right away. onUpdateSelection will fire but tests whether it is
             // already displayed or not, so it's okay.
@@ -1010,6 +1052,8 @@ public final class InputLogic {
     private void handleBackspaceEvent(final Event event, final InputTransaction inputTransaction,
             final int currentKeyboardScriptId) {
         mSpaceState = SpaceState.NONE;
+        mIvolPendingPeriodSpacePosition = Constants.NOT_A_CURSOR_POSITION;
+        mIvolPendingAutoCaps = false;
         mDeleteCount++;
 
         // In many cases after backspace, we need to update the shift state. Normally we need
@@ -1785,8 +1829,11 @@ public final class InputLogic {
         final int inputType = ei.inputType;
         // Warning: this depends on mSpaceState, which may not be the most current value. If
         // mSpaceState gets updated later, whoever called this may need to be told about it.
+        // A pending period-space is not a real space until its following fragment is resolved.
+        final boolean hasSpaceBefore = SpaceState.PHANTOM == mSpaceState
+                && mIvolPendingPeriodSpacePosition == Constants.NOT_A_CURSOR_POSITION;
         return mConnection.getCursorCapsMode(inputType, settingsValues.mSpacingAndPunctuations,
-                SpaceState.PHANTOM == mSpaceState);
+                hasSpaceBefore);
     }
 
     public int getCurrentRecapitalizeState() {
@@ -1902,6 +1949,8 @@ public final class InputLogic {
     // TODO: how is this different from startInput ?!
     private void resetEntireInputState(final int newSelStart, final int newSelEnd,
             final boolean clearSuggestionStrip) {
+        mIvolPendingPeriodSpacePosition = Constants.NOT_A_CURSOR_POSITION;
+        mIvolPendingAutoCaps = false;
         final boolean shouldFinishComposition = mWordComposer.isComposingWord();
         resetComposingState(true /* alsoResetLastComposedWord */);
         if (clearSuggestionStrip) {
@@ -2048,6 +2097,100 @@ public final class InputLogic {
             if (c == '@' || c == '/' || c == '\\') return true;
         }
         return false;
+    }
+
+    /**
+     * Resolves the period-space decision after the next fragment is known. A completed domain
+     * stays contiguous; ordinary text gets one space after its last period.
+     */
+    private void resolveIvolPendingPeriodSpace(final SettingsValues settingsValues) {
+        final int position = getIvolPendingPeriodSpacePosition();
+        final boolean pendingAutoCaps = mIvolPendingAutoCaps;
+        mIvolPendingPeriodSpacePosition = Constants.NOT_A_CURSOR_POSITION;
+        mIvolPendingAutoCaps = false;
+        if (position != Constants.NOT_A_CURSOR_POSITION
+                && settingsValues.shouldInsertSpacesAutomatically()
+                && settingsValues.mSpacingAndPunctuations.mCurrentLanguageHasSpaces) {
+            insertSpaceAtPosition(position, pendingAutoCaps);
+        }
+    }
+
+    /** Returns the insertion position, or NOT_A_CURSOR_POSITION when the fragment is a domain. */
+    private int getIvolPendingPeriodSpacePosition() {
+        final int positionAfterPeriod = mIvolPendingPeriodSpacePosition;
+        if (positionAfterPeriod == Constants.NOT_A_CURSOR_POSITION) {
+            return Constants.NOT_A_CURSOR_POSITION;
+        }
+        final CharSequence textBeforeCursor = mConnection.getTextBeforeCursor(256, 0);
+        if (TextUtils.isEmpty(textBeforeCursor)) {
+            return Constants.NOT_A_CURSOR_POSITION;
+        }
+        final int cursorPosition = mConnection.getExpectedSelectionStart();
+        if (cursorPosition <= positionAfterPeriod) {
+            // No text has followed the period, so there is no sentence space to insert.
+            return Constants.NOT_A_CURSOR_POSITION;
+        }
+        final int textStartPosition = cursorPosition - textBeforeCursor.length();
+        final int relativePositionAfterPeriod = positionAfterPeriod - textStartPosition;
+        if (relativePositionAfterPeriod < 0
+                || relativePositionAfterPeriod > textBeforeCursor.length()) {
+            return Constants.NOT_A_CURSOR_POSITION;
+        }
+        if (relativePositionAfterPeriod < textBeforeCursor.length()
+                && Character.isWhitespace(textBeforeCursor.charAt(relativePositionAfterPeriod))) {
+            // The user explicitly inserted the separator after the period.
+            return Constants.NOT_A_CURSOR_POSITION;
+        }
+        int tokenStart = textBeforeCursor.length();
+        while (tokenStart > 0
+                && !Character.isWhitespace(textBeforeCursor.charAt(tokenStart - 1))) {
+            --tokenStart;
+        }
+        final String token = textBeforeCursor.subSequence(tokenStart,
+                textBeforeCursor.length()).toString();
+        String domainCandidate = token;
+        while (!domainCandidate.isEmpty()
+                && "([{<\"'".indexOf(domainCandidate.charAt(0)) >= 0) {
+            domainCandidate = domainCandidate.substring(1);
+        }
+        while (!domainCandidate.isEmpty()
+                && ".,;:!?)]}\"'".indexOf(
+                        domainCandidate.charAt(domainCandidate.length() - 1)) >= 0) {
+            domainCandidate = domainCandidate.substring(0, domainCandidate.length() - 1);
+        }
+        if (!domainCandidate.isEmpty() && Patterns.DOMAIN_NAME.matcher(domainCandidate).matches()) {
+            return Constants.NOT_A_CURSOR_POSITION;
+        }
+        return positionAfterPeriod;
+    }
+
+    private void insertSpaceAtPosition(final int position, final boolean capitalizeNextCharacter) {
+        final int oldCursorPosition = mConnection.getExpectedSelectionStart();
+        if (!mConnection.setSelection(position, position)) {
+            return;
+        }
+        mConnection.commitText(StringUtils.newSingleCodePointString(Constants.CODE_SPACE), 1);
+        int cursorAdjustment = 1;
+        if (capitalizeNextCharacter) {
+            final CharSequence textAfterCursor = mConnection.getTextAfterCursor(2, 0);
+            if (!TextUtils.isEmpty(textAfterCursor)) {
+                final int firstCodePoint = Character.codePointAt(textAfterCursor, 0);
+                if (Character.isLowerCase(firstCodePoint)) {
+                    final int firstCodePointLength = Character.charCount(firstCodePoint);
+                    if (mConnection.setSelection(position + 1,
+                            position + 1 + firstCodePointLength)) {
+                        final String capitalizedFirstCodePoint =
+                                StringUtils.newSingleCodePointString(
+                                        Character.toUpperCase(firstCodePoint));
+                        mConnection.commitText(capitalizedFirstCodePoint, 1);
+                        cursorAdjustment += capitalizedFirstCodePoint.length()
+                                - firstCodePointLength;
+                    }
+                }
+            }
+        }
+        mConnection.setSelection(oldCursorPosition + cursorAdjustment,
+                oldCursorPosition + cursorAdjustment);
     }
 
     private void insertAutomaticSpaceIfOptionsAndTextAllow(final SettingsValues settingsValues) {
